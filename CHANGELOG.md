@@ -17,6 +17,7 @@ The seed script moved to `apps/api/src/seed.ts`; `pnpm --filter api prisma db se
 
 ### Installing
 
+- **Docker image fix:** the image now builds without a database URL and includes OpenSSL for Prisma migrations (the first Dokploy build failed without them).
 - **Install guide:** [INSTALL.md](INSTALL.md) installs Cabinet Planner on a server with Docker (also on Dokploy), or without Docker on Linux or Windows.
 - **Docker:** a `Dockerfile` and a `compose.yml` that start the app, PostgreSQL 18 and SeaweedFS. The app applies database changes when it starts.
 - **One process:** in production the API also serves the web app (`WEB_DIR`), so a reverse proxy only has to forward to one port.

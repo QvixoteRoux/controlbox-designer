@@ -2,11 +2,17 @@
 # Install guide: INSTALL.md. Settings come from environment variables (see .env.example).
 
 FROM node:24-bookworm-slim AS base
-RUN npm install --global pnpm@12.18.0
+# OpenSSL: Prisma's migration engine needs it (`prisma migrate deploy` runs on every start).
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install --global pnpm@12.18.0
 WORKDIR /app
 
 # ── Build: every package, with dev dependencies ──────────────────────────────────────────────
 FROM base AS build
+# `prisma generate` reads DATABASE_URL from prisma.config.ts but never connects. Placeholder for the
+# build only; the real URL comes from the environment at run time.
+ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 

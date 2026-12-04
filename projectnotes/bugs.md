@@ -11,6 +11,7 @@ Open ones first. When one is fixed, move it to "Fixed" with the date and commit.
 
 ## Fixed
 
+- **Docker build failed on Dokploy:** `prisma generate` (in the API build) loads `prisma.config.ts`, which needs `DATABASE_URL`, and the build stage had none. The build stage now sets a placeholder URL (generate never connects). The slim base image also lacked OpenSSL, which `prisma migrate deploy` needs at every start: now installed (2026-12-04).
 - **Revision copy dropped terminal strip fields** (count, colour, group label, bridges): caught before commit and covered by a test (2026-11-17, `dcf1206`).
 - **Released snapshots after the catalog changes** (`stackable` → `snappable`, `expandable`, `fillColor`): the migrations rewrite them. Checked on a copy of a real database with a released revision: 25 of 25 snapshots match the new schemas (2026-11-18; migrations from `28e7452`, `ae283f7`, `66368a8`).
 - **Terminal dividers invisible in dark mode:** drawn in a colour that contrasts with each housing colour (2026-11-17, `dcf1206`).
