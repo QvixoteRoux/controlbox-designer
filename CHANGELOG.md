@@ -2,6 +2,27 @@
 
 What changed, newest first. The rules behind each change are in [guidelines/](guidelines/README.md); the commit hashes point to the full change.
 
+## 2026-12-04
+
+### Upgrading
+
+No migration. After pulling:
+
+```
+pnpm install
+pnpm --filter @cabinet-planner/shared build
+```
+
+The seed script moved to `apps/api/src/seed.ts`; `pnpm --filter api prisma db seed` works as before.
+
+### Installing
+
+- **Install guide:** [INSTALL.md](INSTALL.md) installs Cabinet Planner on a server with Docker (also on Dokploy), or without Docker on Linux or Windows.
+- **Docker:** a `Dockerfile` and a `compose.yml` that start the app, PostgreSQL 18 and SeaweedFS. The app applies database changes when it starts.
+- **One process:** in production the API also serves the web app (`WEB_DIR`), so a reverse proxy only has to forward to one port.
+- **Pictures in S3:** with `IMAGE_STORE=s3` catalog pictures go in an S3 bucket (SeaweedFS, AWS S3 or any S3 service). The bucket is created on first start. The local folder stays the default for development.
+- **New scripts:** `pnpm --filter api db:deploy` applies migrations on a server, `pnpm --filter api db:seed` creates the first admin from the built app, and `pnpm start` runs the built app.
+
 ## 2026-11-20
 
 ### Upgrading

@@ -44,7 +44,13 @@ TypeScript everywhere, in a pnpm workspace:
 
 All lengths are integers in 0.1 mm, from the database to the API to the editor; millimetres only appear at the UI edge.
 
+## Installing
+
+To run Cabinet Planner on a server, with Docker or without (Linux or Windows), follow [INSTALL.md](INSTALL.md).
+
 ## Getting started
+
+For working on the code.
 
 You need **Node 24+**, **pnpm** and **PostgreSQL 18** (installed natively; local development doesn't use Docker).
 
@@ -80,7 +86,7 @@ The rules behind the code live in [guidelines/](guidelines/README.md): units and
 
 ## Status
 
-In active development. Not yet in production: the Docker / Dokploy deployment and S3 image storage are still to come.
+In active development. It can be installed with Docker (also on Dokploy) or without, on Linux or Windows: see [INSTALL.md](INSTALL.md).
 
 ## License
 

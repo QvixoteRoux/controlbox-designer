@@ -1,10 +1,17 @@
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  type S3Client,
+} from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 // Catalog pictures (CLAUDE.md rule 8): stored as files, the DB keeps only the key, e.g.
-// "components/12-<uuid>.png". Local folder in dev; an S3/MinIO store implements the same
-// interface for production. Files are never deleted when replaced: a released revision's
+// "components/12-<uuid>.png". Local folder in dev; an S3 bucket in production (IMAGE_STORE).
+// Files are never deleted when replaced: a released revision's
 // snapshot may still point at the old one.
 
 /** Technical safety cap per upload (no business limit yet). */
@@ -51,6 +58,70 @@ export class LocalImageStore implements ImageStore {
       throw err;
     }
   }
+}
+
+/** The S3 calls S3ImageStore makes: an S3Client, or a fake in tests. */
+export type S3Sender = Pick<S3Client, "send">;
+
+/**
+ * Images in an S3 bucket (production). Works with AWS S3 and S3-compatible servers such as
+ * SeaweedFS. Objects are private: the API reads them and serves them to signed-in users.
+ */
+export class S3ImageStore implements ImageStore {
+  constructor(
+    private readonly client: S3Sender,
+    private readonly bucket: string,
+  ) {}
+
+  private check(key: string) {
+    if (!isImageKey(key)) throw new Error(`Invalid image key: ${key}`);
+    return key;
+  }
+
+  /** Creates the bucket when it doesn't exist yet. Run once at startup. */
+  async ensureBucket() {
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+      await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
+    }
+  }
+
+  async save(key: string, data: Buffer) {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: this.check(key),
+        Body: data,
+        ContentType: IMAGE_TYPES[extOf(key)],
+      }),
+    );
+  }
+
+  async read(key: string) {
+    try {
+      const object = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: this.check(key) }),
+      );
+      if (!object.Body) return null;
+      return Buffer.from(await object.Body.transformToByteArray());
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+}
+
+function isNotFound(err: unknown) {
+  if (!(err instanceof Error)) return false;
+  const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+  return (
+    err.name === "NoSuchKey" ||
+    err.name === "NotFound" ||
+    err.name === "NoSuchBucket" ||
+    status === 404
+  );
 }
 
 /** The image format from the file's first bytes (the Content-Type header isn't trusted). */

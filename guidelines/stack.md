@@ -15,10 +15,10 @@
 | Validation           | Zod (schemas shared with the frontend)                                                                                                                                           |
 | ORM / migrations     | Prisma 7: the DB URL lives in `apps/api/prisma.config.ts`, PrismaClient uses `@prisma/adapter-pg`, and the generated client goes to `apps/api/src/generated/prisma` (gitignored) |
 | Database             | PostgreSQL 18, installed natively (no Docker for local dev); production must run the same major version                                                                          |
-| Image storage        | Local `uploads/` in dev, MinIO (S3-compatible) in prod                                                                                                                           |
+| Image storage        | Local `uploads/` in dev, an S3 bucket in prod (SeaweedFS in the Docker setup; any S3 service works)                                                                              |
 | Auth                 | Username + password (argon2 hash), server-side sessions in an httpOnly cookie                                                                                                    |
 | Tests                | Vitest (unit + API integration tests against a real database), Playwright (editor end-to-end, later)                                                                             |
-| Deploy               | Docker images → Dokploy                                                                                                                                                          |
+| Deploy               | Docker image → Dokploy, or a native install on Linux / Windows ([INSTALL.md](../INSTALL.md))                                                                                     |
 
 ## Layout
 
@@ -31,11 +31,14 @@ controlbox-designer/
 │  │     ├─ components/    shared UI pieces
 │  │     └─ lib/           api client, hooks
 │  └─ api/
-│     ├─ prisma/           schema.prisma, migrations/, sql/, seed.ts
+│     ├─ prisma/           schema.prisma, migrations/, sql/
 │     └─ src/
 │        ├─ routes/        one file per resource
 │        ├─ services/      business rules (revision copy, release, snapping checks)
-│        └─ auth/          sessions, can() guards
+│        ├─ auth/          sessions, can() guards
+│        ├─ images.ts      image stores: local folder (dev), S3 (prod)
+│        ├─ web.ts         serves the built web app in production (WEB_DIR)
+│        └─ seed.ts        first admin and cabinet types (built: dist/seed.js)
 ├─ packages/
 │  └─ shared/
 │     └─ src/
@@ -45,6 +48,8 @@ controlbox-designer/
 │        └─ permissions.ts can()
 ├─ guidelines/             tracked
 ├─ CLAUDE.md               tracked
+├─ INSTALL.md              server install: Docker, Linux, Windows
+├─ Dockerfile, compose.yml production image; app + PostgreSQL + SeaweedFS
 ├─ projectnotes/           tracked: progress, decisions, open items, bugs, plans
 ├─ .env                    untracked, one file for the whole repo (copy of .env.example)
 ├─ localnotes/             untracked
@@ -78,6 +83,15 @@ PostgreSQL 18 runs natively on the dev/host machine at `localhost:5432`.
    ```
    Run Prisma through `pnpm` as shown: calling the `prisma` binary directly can't find `tsx` for the seed.
 
+## Production build
+
+- `pnpm build` builds `packages/shared`, the web app (`apps/web/dist`) and the API (`apps/api/dist`, with the generated Prisma client and `seed.js`).
+- In production one process serves both: `node apps/api/dist/server.js` with `WEB_DIR=apps/web/dist`. Unknown paths outside `/api` get `index.html`; hashed files under `/assets` are cached as immutable.
+- Database changes: `pnpm --filter api db:deploy` (`prisma migrate deploy`: applies migrations, never resets, no `CREATEDB` needed). The Docker image runs it on every start.
+- First admin: `pnpm --filter api db:seed` (runs the built `dist/seed.js`, no `tsx`). `prisma` is a runtime dependency of the API for `db:deploy`.
+- `NODE_ENV=production` marks the session cookie Secure, so the app must be reached over HTTPS (or `http://localhost`).
+- Install steps for people running it: [INSTALL.md](../INSTALL.md).
+
 ## Tests and the test database
 
 - `pnpm test` needs PostgreSQL running: the API integration tests use their own database, `<dev db name>_test` (e.g. `cabinet_planner_test`), or `TEST_DATABASE_URL` if set.
@@ -93,7 +107,7 @@ PostgreSQL 18 runs natively on the dev/host machine at `localhost:5432`.
 - Feature folders own their components, hooks and API calls. Only code shared across features goes in `components/` or `lib/`.
 - **Images** (components and cable glands):
   - Upload: `PUT …/:id/image` with the file as the raw body and its own `Content-Type` (`image/png`, `image/jpeg` or `image/webp`; anything else gets a 415). The API checks the file's first bytes, not the header. Safety cap 20 MB. `DELETE …/:id/image` clears it.
-  - Stored through the `ImageStore` interface (`apps/api/src/images.ts`). Dev: `LocalImageStore` in `UPLOAD_DIR` (relative paths are from the repo root). Prod: an S3/MinIO store with the same interface, added with the Docker setup.
+  - Stored through the `ImageStore` interface (`apps/api/src/images.ts`). Dev: `LocalImageStore` in `UPLOAD_DIR` (relative paths are from the repo root). Prod: `S3ImageStore` in an S3 bucket (`IMAGE_STORE=s3`, `S3_*` settings), which creates its bucket at startup if missing.
   - The DB keeps only the key (`components/<id>-<uuid>.png`). Served at `GET /api/images/<key>` to signed-in users, cached as immutable.
   - Files are **never deleted** when replaced or cleared: a released revision's snapshot may still point at the old key.
   - No SVG: it can carry scripts.

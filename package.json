@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "test": "pnpm --recursive test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "start": "pnpm --filter api start"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

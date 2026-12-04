@@ -1,8 +1,8 @@
 import { Password, Username } from "@cabinet-planner/shared";
 import { hash } from "argon2";
 import { z } from "zod";
-import { createPrisma } from "../src/db.js";
-import { loadEnv } from "../src/env.js";
+import { createPrisma } from "./db.js";
+import { loadEnv } from "./env.js";
 
 const CABINET_TYPES = ["Control", "Power", "Jumper", "Safety", "Motion", "Comms", "General"];
 
@@ -15,7 +15,7 @@ const env = loadEnv();
 const seedEnv = SeedEnv.safeParse(process.env);
 if (!seedEnv.success) {
   throw new Error(
-    `Set SEED_ADMIN_USER and SEED_ADMIN_PASSWORD in .env:\n${z.prettifyError(seedEnv.error)}`,
+    `Set SEED_ADMIN_USER and SEED_ADMIN_PASSWORD in .env or the environment:\n${z.prettifyError(seedEnv.error)}`,
   );
 }
 const { SEED_ADMIN_USER, SEED_ADMIN_PASSWORD } = seedEnv.data;

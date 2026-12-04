@@ -36,6 +36,7 @@ Built on 2026-11-18 and covered by tests, but not yet looked at:
 
 ## Before production
 
-- S3 / MinIO image store (with the Docker / Dokploy deployment).
+- **Not yet tried for real** (no Docker or SeaweedFS on EOLT-MAKER-V2): building the Docker image and `docker compose up`; uploading and showing a picture through SeaweedFS (the S3 store is only tested against a fake S3); a deploy on Dokploy; the Linux and Windows guides on a clean machine.
+
 - Login rate limiting (noted in `guidelines/permissions.md`).
 - Cleanup of orphaned image files (files are never deleted today).

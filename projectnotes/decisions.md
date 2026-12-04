@@ -55,6 +55,12 @@ Decisions that shape the product, grouped by area. The rules they led to are in 
 - Dimensions (toolbar toggle, off by default) measure from the platen's top-left origin to each rail's or gutter's start end and centreline, in mm and inches (2026-11-18).
 - 40 mm of wire space is kept free above and below terminal strips; this applies to both terminal kinds, ground terminals included (2026-11-18, confirmed by the owner the same day).
 
+## Installing
+
+- Two ways to install, both documented in `INSTALL.md`: Docker (also on Dokploy) and without Docker, on Linux and on Windows (2026-12-04).
+- In production the API also serves the built web app, so an install is one process behind a reverse proxy (2026-12-04).
+- Production pictures go in an S3 bucket. **SeaweedFS** replaces MinIO, whose free edition stopped publishing images and binaries in October 2025 and went into maintenance mode in December 2025. The store speaks plain S3, so any S3 service also works (2026-12-04).
+
 ## Repository
 
 - Public on GitHub (2026-11-17).

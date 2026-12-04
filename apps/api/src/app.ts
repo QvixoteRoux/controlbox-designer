@@ -13,12 +13,15 @@ import { acceptImageBodies, imagesRoutes } from "./routes/images.js";
 import { placementsRoutes } from "./routes/placements.js";
 import { projectsRoutes } from "./routes/projects.js";
 import { usersRoutes } from "./routes/users.js";
+import { registerWeb } from "./web.js";
 
 export interface AppDeps {
   db: PrismaClient;
   pingDb: () => Promise<void>;
   auth: AuthConfig;
   images: ImageStore;
+  /** Folder of the built web app to serve next to /api (production). Omitted: API only. */
+  webDir?: string;
 }
 
 export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
@@ -42,6 +45,8 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
     },
     { prefix: "/api" },
   );
+
+  if (deps.webDir) await registerWeb(app, deps.webDir);
 
   return app;
 }

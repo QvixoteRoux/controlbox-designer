@@ -31,7 +31,7 @@ TypeScript everywhere · pnpm workspaces
    - Edit `apps/api/prisma/schema.prisma`, then run `pnpm --filter api prisma migrate dev --name <change>`.
    - Hand-written SQL constraints live in `apps/api/prisma/sql/` and must go into a migration.
 7. **Catalog rows that are in use are never hard-deleted.** Set `active = false` instead.
-8. **Images** are stored as files (local folder in dev, MinIO/S3 in prod). The DB stores only the path.
+8. **Images** are stored as files (local folder in dev, an S3 bucket in prod: SeaweedFS in the Docker setup). The DB stores only the path.
 
 ## Commands
 
