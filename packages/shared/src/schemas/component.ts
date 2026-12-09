@@ -379,6 +379,107 @@ export function componentColumns(input: ComponentInput) {
   }
 }
 
+/** The columns of a catalog row that `componentInputOf` reads. */
+export interface ComponentRow {
+  kind: ComponentKind;
+  typeId: number | null;
+  manufacturer: string;
+  partNumber: string;
+  code: string | null;
+  description: string | null;
+  inputVoltage: string | null;
+  phases: number | null;
+  height: number;
+  width: number;
+  depth: number;
+  railMount: boolean;
+  railEdgeOffset: number | null;
+  snappable: boolean;
+  expandable: boolean;
+  attributes: unknown;
+  active: boolean;
+}
+
+/**
+ * The input that gives a catalog row: the inverse of `componentColumns`, so that
+ * `componentColumns(ComponentInput.parse(componentInputOf(row)))` gives the row's columns back.
+ * Used by the catalog export. Throws if a relay's attributes don't match RelayAttributes.
+ */
+export function componentInputOf(row: ComponentRow): ComponentInput {
+  const identity = {
+    typeId: row.typeId,
+    manufacturer: row.manufacturer,
+    partNumber: row.partNumber,
+    code: row.code,
+    description: row.description,
+    active: row.active,
+  };
+  const electrical = {
+    inputVoltage: row.inputVoltage,
+    phases: row.phases === 1 ? (1 as const) : row.phases === 3 ? (3 as const) : null,
+  };
+  const box = { height: row.height, width: row.width, depth: row.depth };
+  // Each kind's attributes are checked when the input is parsed again.
+  const attributes = (row.attributes ?? {}) as never;
+  switch (row.kind) {
+    case "STANDARD":
+    case "SAFETY":
+    case "FUSE": {
+      const fields = {
+        ...identity,
+        ...electrical,
+        ...box,
+        railMount: row.railMount,
+        railEdgeOffset: row.railEdgeOffset,
+        snappable: row.snappable,
+        expandable: row.expandable,
+        attributes,
+      };
+      if (row.kind === "FUSE") return { kind: "FUSE", ...fields };
+      return row.kind === "SAFETY"
+        ? { kind: "SAFETY", ...fields }
+        : { kind: "STANDARD", ...fields };
+    }
+    case "RELAY": {
+      const a = RelayAttributes.parse(row.attributes);
+      const onBase = a.baseMount && a.base !== null;
+      return {
+        kind: "RELAY",
+        ...identity,
+        ...electrical,
+        ...a.relay,
+        railMount: row.railMount,
+        railEdgeOffset: onBase ? a.baseRailEdgeOffset : row.railEdgeOffset,
+        snappable: row.snappable,
+        attributes: { baseMount: onBase, base: a.base, mountedDepth: a.mountedDepth },
+      };
+    }
+    case "TERMINAL_BLOCK":
+    case "GROUND_TERMINAL": {
+      const fields = {
+        ...identity,
+        ...box,
+        railEdgeOffset: row.railEdgeOffset ?? 0,
+        snappable: row.snappable,
+        attributes,
+      };
+      return row.kind === "TERMINAL_BLOCK"
+        ? { kind: "TERMINAL_BLOCK", ...fields }
+        : { kind: "GROUND_TERMINAL", ...fields };
+    }
+    case "GUTTER":
+      return {
+        kind: "GUTTER",
+        ...identity,
+        width: row.width,
+        depth: row.depth,
+        attributes,
+      };
+    case "RAIL":
+      return { kind: "RAIL", typeId: row.typeId, code: row.code, description: row.description };
+  }
+}
+
 // ── Output ──
 
 export const ComponentParams = IdParams;

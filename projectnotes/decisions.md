@@ -27,6 +27,7 @@ Decisions that shape the product, grouped by area. The rules they led to are in 
 
 ## Catalog
 
+- **Catalog export / import** (2026-12-04): one ZIP with the JSON and the pictures, the whole catalog (component types, cabinet types, cable glands, components). Import shows a preview (new / changed / same / errors) and applies only the ticked rows; changed rows are unticked by default; nothing is deleted. Plan: [plans/2026-12-04-catalog-export-import.md](plans/2026-12-04-catalog-export-import.md).
 - No image size limits (a 20 MB technical cap remains); PNG, JPEG, WebP (2026-11-17).
 - Standard parts and fuses may be typed in inches, rounded to the nearest whole mm (2026-11-17).
 - DIN rail: 35 mm wide, 2000 mm stock, cut to fit; mounting holes ignored (2026-11-17).

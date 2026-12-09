@@ -15,3 +15,5 @@ export * from "./faces.js";
 export * from "./schemas/placement.js";
 export * from "./layout.js";
 export * from "./snap.js";
+export * from "./schemas/catalogFile.js";
+export * from "./catalogFile.js";
