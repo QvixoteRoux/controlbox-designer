@@ -1,6 +1,6 @@
 # Plan: catalog export / import (2026-12-04)
 
-Status: approved by the owner (2026-12-04). Steps 1 (`7548639`) and 2 done; step 3 next.
+Status: approved by the owner (2026-12-04). Steps 1 (`7548639`), 2 (`1411e77`) and 3 built; step 3 waiting for the owner's check in the browser, then step 4.
 
 Move the component catalog between installs (e.g. local dev → Dokploy) or keep a backup of it.
 

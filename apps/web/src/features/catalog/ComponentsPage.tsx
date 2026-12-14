@@ -27,8 +27,9 @@ import { Thumbnail } from "../../components/ImageField";
 import { errorMessage } from "../../lib/api";
 import { formatDims, formatMm } from "../../lib/format";
 import { useCurrentUser } from "../auth/api";
-import { componentsQuery, typesQuery, useDeleteComponent } from "./api";
+import { CATALOG_EXPORT_URL, componentsQuery, typesQuery, useDeleteComponent } from "./api";
 import { ComponentFormModal } from "./ComponentFormModal";
+import { ImportCatalogModal } from "./ImportCatalogModal";
 import { COMPONENT_KIND_LABELS } from "./labels";
 
 /** Size column: what matters for each kind. */
@@ -76,6 +77,7 @@ export function ComponentsPage() {
   const [kind, setKind] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string | null>(null);
   const [showInactive, setShowInactive] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   if (components.isPending) return <Loader />;
   if (components.isError) return <Alert color="red">{errorMessage(components.error)}</Alert>;
@@ -102,7 +104,19 @@ export function ComponentsPage() {
     <>
       <Group justify="space-between" mb="xs">
         <Title order={2}>Components</Title>
-        {canEdit && <Button onClick={() => setEditing(null)}>Add component</Button>}
+        <Group gap="xs">
+          <Tooltip label="The whole catalog with its pictures, as a ZIP for another install or a backup">
+            <Button component="a" href={CATALOG_EXPORT_URL} download variant="default">
+              Export catalog
+            </Button>
+          </Tooltip>
+          {canEdit && (
+            <Button variant="default" onClick={() => setImporting(true)}>
+              Import catalog…
+            </Button>
+          )}
+          {canEdit && <Button onClick={() => setEditing(null)}>Add component</Button>}
+        </Group>
       </Group>
       <Text c="dimmed" size="sm" mb="md">
         Parts used in a cabinet can't be deleted; deactivate them to hide them from new layouts.
@@ -231,6 +245,7 @@ export function ComponentsPage() {
       )}
 
       <ComponentFormModal component={editing} onClose={() => setEditing(undefined)} />
+      <ImportCatalogModal opened={importing} onClose={() => setImporting(false)} />
     </>
   );
 }
