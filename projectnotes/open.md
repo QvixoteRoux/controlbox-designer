@@ -13,6 +13,7 @@ Things to decide, build or check. Move an item to [progress.md](progress.md) (do
 ## To build
 
 - **Bill of materials:** bridges (cross-connectors) are drawn but not listed as parts; end plates and end brackets likewise.
+- **Picture cropping and resizing** (owner, 2026-12-14: probably, not now): pictures are stored exactly as uploaded today; no editing anywhere.
 - **"Source code" link** in the deployed app (footer or About page), as the AGPL asks for users reached over the network.
 
 ## To check in the browser

@@ -15,6 +15,7 @@ Work is organised as **projects → machines → revisions → cabinets → plat
   - **Snappable:** a part sits flush against its neighbours on a rail.
   - **Expandable:** a part is placed as a row of identical modules, like a terminal strip.
   - **Types:** component types group the catalog and can set a fill colour for their parts.
+  - **Export / import:** the whole catalog, pictures included, as one ZIP; an import previews each change and applies only the rows you pick.
 - **Platen editor:**
   - **Placing:** drag parts from a collapsible kind → type list onto the platen. Zoom, pan, 5 mm grid.
   - **Rail snap:** rail-mounted parts click onto DIN rails at their datasheet offset, sit side by side and turn with vertical rails. Moving a rail moves its parts.

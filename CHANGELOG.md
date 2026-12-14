@@ -2,6 +2,12 @@
 
 What changed, newest first. The rules behind each change are in [guidelines/](guidelines/README.md); the commit hashes point to the full change.
 
+## 2026-12-14
+
+### Catalog
+
+- **Export / import:** the Components page exports the whole catalog (component types, cabinet types, cable glands, components and their pictures) as one ZIP, `catalog-YYYY-MM-DD.zip`. **Import catalog…** reads such a ZIP and shows every row as new, changed (with each field's old and new value), unchanged or refused, then applies only the rows you tick. Rows are matched by type name, gland size, and component manufacturer + part number. Use it to move a catalog between installs or keep a backup. Export: any signed-in user; import: Components permission. No migration.
+
 ## 2026-12-04
 
 ### Upgrading

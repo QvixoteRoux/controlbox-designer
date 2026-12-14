@@ -107,6 +107,15 @@ Only `size` (text, e.g. "M20", unique) and `hole_diameter`, plus an optional pic
 - Managed on the **Cable glands** page; editing needs the `components` permission.
 - A gland used by any opening can't be deleted (409); deactivate it instead, which hides it from new openings.
 
+## Catalog export / import
+
+`GET /api/catalog/export` (any signed-in user) returns `catalog-YYYY-MM-DD.zip`. It holds `catalog.json` (the `CatalogFile` schema in `packages/shared/src/schemas/catalogFile.ts`, format `cabinet-planner-catalog`, version 1) and `images/<sha256>.<ext>`. The file covers component types, cabinet types, cable glands and components, including inactive rows. The built-in DIN rail is left out. A component is stored as its edit-form input (`componentInputOf()`), with its type given by name.
+
+- **Matching:** rows match on natural keys, never on ids: type name, gland size, and component manufacturer + part number. Changing a key in the source makes the row new on import; it doesn't update the old one.
+- **Import:** `POST /api/catalog/import/preview` (`components` permission) runs `diffCatalog()` and marks every row as new, changed (each field with its old and new value), the same, or an error. It keeps the upload in memory for 15 minutes (5 at most). `POST /api/catalog/import/:token` runs the diff again and applies only the ticked rows in one transaction. It answers 409 if the catalog changed in the meantime. Pictures are saved after the transaction commits.
+- **Refused rows:** a duplicate in the file, a missing picture, an unknown type, a kind change on a part in use, switching off expandable on a part placed as a row, or a code that belongs to another part. A component that needs a type new in the file brings that type with it.
+- **Nothing is deleted:** a row missing from the file stays as it is.
+
 ## Placements
 
 Each placement stores x, y, rotation, an optional length (gutter and rail only), `locked`, an optional `rail_id` (the rail it's snapped to), a tag (-K1…), z-order, and a `snapshot` that is filled on release.
