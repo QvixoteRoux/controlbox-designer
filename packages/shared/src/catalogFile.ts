@@ -86,6 +86,11 @@ export function fieldChanges(from: object, to: object, skip: string[] = []): Cat
 export interface CatalogDiffOptions {
   /** Components (by `componentKey`) that placements or openings use: their kind can't change. */
   componentsInUse: ReadonlySet<string>;
+  /**
+   * Expandable components placed as a row of more than one module in a working revision: they
+   * can't stop being expandable (the edit form refuses it too).
+   */
+  componentsInRows?: ReadonlySet<string>;
   /** Pictures present in the ZIP (`images/` names). */
   images: ReadonlySet<string>;
 }
@@ -120,7 +125,7 @@ function missingImage(r: CatalogRowDiff, image: string | null, images: ReadonlyS
 export function diffCatalog(
   file: CatalogFile,
   current: CatalogFile,
-  { componentsInUse, images }: CatalogDiffOptions,
+  { componentsInUse, componentsInRows = new Set(), images }: CatalogDiffOptions,
 ): CatalogDiff {
   const seen = <T>(keyOf: (x: T) => string) => {
     const keys = new Set<string>();
@@ -193,6 +198,13 @@ export function diffCatalog(
     }
     if (existing && existing.kind !== next.kind && componentsInUse.has(key)) {
       r.errors.push("It's in use, so its kind can't change");
+    }
+    const expandable = (c: object | undefined) =>
+      (c as { expandable?: unknown } | undefined)?.expandable === true;
+    if (expandable(existing) && !expandable(next) && componentsInRows.has(key)) {
+      r.errors.push(
+        "Working revisions place it as a row of several modules, so it must stay expandable",
+      );
     }
     const code = read.input.kind === "RAIL" ? null : read.input.code;
     if (code) {

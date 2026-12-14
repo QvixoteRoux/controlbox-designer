@@ -5,6 +5,7 @@ import type { PrismaClient } from "./generated/prisma/client.js";
 import type { ImageStore } from "./images.js";
 import { authRoutes } from "./routes/auth.js";
 import { cabinetsRoutes } from "./routes/cabinets.js";
+import { catalogRoutes } from "./routes/catalog.js";
 import { catalogTypesRoutes } from "./routes/catalogTypes.js";
 import { componentsRoutes } from "./routes/components.js";
 import { glandsRoutes } from "./routes/glands.js";
@@ -42,6 +43,7 @@ export async function buildApp(deps: AppDeps, options: FastifyServerOptions = {}
       await api.register(componentsRoutes, { db: deps.db, images: deps.images });
       await api.register(catalogTypesRoutes, { db: deps.db });
       await api.register(imagesRoutes, { images: deps.images });
+      await api.register(catalogRoutes, { db: deps.db, images: deps.images });
     },
     { prefix: "/api" },
   );

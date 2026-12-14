@@ -1,6 +1,6 @@
 # Plan: catalog export / import (2026-12-04)
 
-Status: approved by the owner (2026-12-04). Step 1 done; step 2 next.
+Status: approved by the owner (2026-12-04). Steps 1 (`7548639`) and 2 done; step 3 next.
 
 Move the component catalog between installs (e.g. local dev → Dokploy) or keep a backup of it.
 
@@ -46,6 +46,13 @@ Rules for applying:
 - The `code` field is unique: a file row whose code belongs to a different existing component is an error row.
 - Pictures: saved to the image store (local folder or S3) with the usual keys (`components/<id>-<uuid>.ext`) **after** the transaction commits, since new rows need their ids. A picture that fails to save is reported; the row keeps its old picture. Old picture files are never deleted (released snapshots may use them).
 - Released revisions are untouched: their snapshots are frozen.
+
+Built in step 2, beyond the above:
+
+- A part placed as a row of several modules in a working revision can't stop being expandable (the edit form's rule): an error row.
+- Imported components may keep an inactive type (it's a copy); the edit form only refuses inactive types as a new choice.
+- A picture in the ZIP whose bytes don't match its name, or that isn't a PNG / JPEG / WebP, is left out; rows using it show "picture missing".
+- Apply answers 409 when the catalog changed since the preview so that a selected row is no longer new or changed, and 410 for an unknown or expired token.
 
 ## Web
 

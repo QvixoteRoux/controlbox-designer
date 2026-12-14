@@ -232,6 +232,21 @@ describe("diffCatalog", () => {
     ]);
   });
 
+  it("keeps a part expandable while working revisions place it as a row", () => {
+    const current = catalog({ components: [entry({ ...inputs.safety!, active: true })] });
+    const file = catalog({
+      components: [entry({ ...inputs.safety!, active: true, expandable: false })],
+    });
+    const key = componentKey({ manufacturer: "Acme", partNumber: "X-1" });
+    expect(diffCatalog(file, current, noUse).components[0]!.status).toBe("changed");
+    expect(
+      diffCatalog(file, current, { ...noUse, componentsInRows: new Set([key]) }).components[0]!
+        .errors,
+    ).toEqual([
+      "Working revisions place it as a row of several modules, so it must stay expandable",
+    ]);
+  });
+
   it("lets a component change kind while nothing uses it", () => {
     const file = catalog({ components: [entry({ ...inputs.standard!, kind: "SAFETY" })] });
     expect(diffCatalog(file, catalog(), noUse).components[0]).toMatchObject({
