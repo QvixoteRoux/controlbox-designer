@@ -7,7 +7,7 @@ Work is organised as **projects → machines → revisions → cabinets → plat
 ## Features
 
 - **Projects, machines and revisions:** a working revision per machine; releasing it freezes it (with release notes), and the next revision starts as a copy.
-- **Cabinets:** size, material, voltages, and openings on each face (windows, round and rectangular holes, cable glands and gland arrays), with warnings for overlaps and holes off the face.
+- **Cabinets:** size, material, voltages, and openings on each face (windows, round and rectangular holes, cable glands and gland arrays). A hole can hold a through-hole part from the catalog, which sets the hole's size and shows its flange. Warnings for overlaps and holes off the face.
 - **Component catalog:**
   - **Kinds:** standard parts, safety devices, safety controllers, fuses, relays, through-hole parts (pushbuttons, HMIs… mounted in cabinet face holes), terminal blocks (1–4 levels), ground terminals, wire ducts and the built-in 35 mm DIN rail.
   - **Sizes and pictures:** sizes in mm, or in inches for standard-type parts. A picture per part.

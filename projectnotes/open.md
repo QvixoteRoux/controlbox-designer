@@ -14,6 +14,7 @@ Things to decide, build or check. Move an item to [progress.md](progress.md) (do
 
 - **Bill of materials:** bridges (cross-connectors) are drawn but not listed as parts; end plates and end brackets likewise.
 - **Picture cropping and resizing** (owner, 2026-12-14: probably, not now): pictures are stored exactly as uploaded today; no editing anywhere.
+- **Arrays of through-hole parts** (owner, 2026-12-14: later): rows of pushbuttons or pilot lights placed in one go, like gland arrays.
 - **"Source code" link** in the deployed app (footer or About page), as the AGPL asks for users reached over the network.
 
 ## To check in the browser
@@ -34,6 +35,9 @@ Built on 2026-11-18 and covered by tests, but not yet looked at:
 - [ ] Middle-drag moving a single part out of a row
 - [x] Side labels on all six face views and the platen (checked by the owner 2026-11-19)
 - [x] Bottom plate (checked by the owner 2026-11-20)
+- [ ] Through-hole parts: catalog form, picking one for a round and a rectangular hole, the dashed flange and its warnings (built 2026-12-15)
+- [ ] Safety controller kind as an expandable row (built 2026-12-14)
+- [ ] Centre on rail button, including a relay on a base (built 2026-12-14)
 
 ## Before production
 

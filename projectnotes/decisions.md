@@ -35,7 +35,7 @@ Decisions that shape the product, grouped by area. The rules they led to are in 
 - Wire ducts (gutters): the width matters on the platen; height only for 3D; 2000 mm stock, cut to fit (2026-11-17).
 - Terminal blocks: 1–4 levels (4 is rare). Ground terminals: always 1 level, half green / half yellow (2026-11-17).
 - `stackable` renamed to **snappable** (butts up side by side on a rail), on by default. "Stackable" is kept for parts mounted on top of each other as a tower (2026-11-18).
-- New kind **Safety**, listed right after Standard, drawn in yellow, can mount in round holes (2026-11-18).
+- New kind **Safety**, listed right after Standard, drawn in yellow, can mount in round holes (2026-11-18; since 2026-12-14 only through-hole parts are picked for holes).
 - **Expandable** parts (Standard, Safety, Fuse) can be placed as a row of identical modules, like terminal strips (2026-11-18).
 - New kind **Safety controller**, listed right after Safety, drawn in grape, Standard fields, can be expandable, not for round holes (2026-12-14).
 - Component types get an optional fill colour: **outline by kind, fill by type** (2026-11-18).
