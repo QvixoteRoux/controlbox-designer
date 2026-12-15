@@ -479,6 +479,13 @@ export function PlacedShape({
   // The far end of a rail or gutter: drag it to cut the length.
   const lengthHandle = showLengthHandle && draggable && isProfile(p.part.kind) && p.length !== null;
   const handle = 10 * px;
+  const handleAt = {
+    x: vertical ? box.x + box.width / 2 - handle / 2 : box.x + box.width - handle / 2,
+    y: vertical ? box.y + box.height - handle / 2 : box.y + box.height / 2 - handle / 2,
+  };
+  // Middle-drag is switched on for the whole canvas (`Konva.dragButtons`); the length handle
+  // takes the left button only.
+  const middleOnHandle = useRef(false);
 
   const setCursor = (e: KonvaEventObject<MouseEvent>, cursor: string) => {
     const stage = e.target.getStage();
@@ -627,14 +634,20 @@ export function PlacedShape({
       </Group>
       {lengthHandle && (
         <Rect
-          x={vertical ? box.x + box.width / 2 - handle / 2 : box.x + box.width - handle / 2}
-          y={vertical ? box.y + box.height - handle / 2 : box.y + box.height / 2 - handle / 2}
+          x={handleAt.x}
+          y={handleAt.y}
           width={handle}
           height={handle}
           fill={colors.selected}
           draggable
           onMouseEnter={(e) => setCursor(e, vertical ? "ns-resize" : "ew-resize")}
           onMouseLeave={(e) => setCursor(e, "default")}
+          onDragStart={(e) => {
+            // Touch events have no buttons: a finger drag stays a length drag.
+            const buttons = "buttons" in e.evt ? e.evt.buttons : 1;
+            middleOnHandle.current = (buttons & MIDDLE_BUTTONS) !== 0 && (buttons & 1) === 0;
+            if (middleOnHandle.current) e.target.stopDrag();
+          }}
           onDragMove={(e) => {
             // Stay on the profile's axis.
             if (vertical) e.target.x(box.x + box.width / 2 - handle / 2);
@@ -642,6 +655,11 @@ export function PlacedShape({
           }}
           onDragEnd={(e) => {
             e.cancelBubble = true;
+            if (middleOnHandle.current) {
+              middleOnHandle.current = false;
+              e.target.position(handleAt);
+              return;
+            }
             const end = vertical
               ? e.target.y() + handle / 2 - box.y
               : e.target.x() + handle / 2 - box.x;
