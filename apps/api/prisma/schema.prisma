@@ -69,9 +69,14 @@ enum ComponentKind {
   STANDARD
   /// Safety devices (e-stops, safety relays…): the same fields as STANDARD, own colour.
   SAFETY
+  /// Safety controllers (PNOZmulti, Flexi Soft…): the same fields as STANDARD, own colour.
+  SAFETY_CONTROLLER
   FUSE
   /// A relay, usually on a base (socket) typed in the same entry; drawn as one outline.
   RELAY
+  /// Mounts in a round or rectangular hole in a cabinet face, never on the platen (pushbuttons,
+  /// pilot lights, HMIs…). attributes: shape, clearance, flange. The hole takes its cut size.
+  THROUGH_HOLE
   TERMINAL_BLOCK
   /// Green/yellow PE terminal: always 1 level.
   GROUND_TERMINAL
@@ -331,8 +336,8 @@ model Component {
   railEdgeOffset Int?          @map("rail_edge_offset")
   /// Butts up flush against its snappable neighbours on a rail (side by side, no gap).
   snappable      Boolean       @default(true)
-  /// STANDARD, SAFETY, FUSE only: placed as a row of identical modules side by side (count),
-  /// like a terminal strip. Check components_expandable_kind.
+  /// STANDARD, SAFETY, SAFETY_CONTROLLER, FUSE only: placed as a row of identical modules side
+  /// by side (count), like a terminal strip. Check components_expandable_kind.
   expandable     Boolean       @default(false)
   /// Kind-specific fields, validated by the Zod schema for that kind.
   attributes     Json          @default("{}")

@@ -199,6 +199,16 @@ export function diffCatalog(
     if (existing && existing.kind !== next.kind && componentsInUse.has(key)) {
       r.errors.push("It's in use, so its kind can't change");
     }
+    const holeShape = (c: object | undefined) =>
+      (c as { attributes?: { shape?: unknown } } | undefined)?.attributes?.shape;
+    if (
+      existing?.kind === "THROUGH_HOLE" &&
+      next.kind === "THROUGH_HOLE" &&
+      holeShape(existing) !== holeShape(next) &&
+      componentsInUse.has(key)
+    ) {
+      r.errors.push("It's mounted in a hole, so its shape can't change");
+    }
     const expandable = (c: object | undefined) =>
       (c as { expandable?: unknown } | undefined)?.expandable === true;
     if (expandable(existing) && !expandable(next) && componentsInRows.has(key)) {

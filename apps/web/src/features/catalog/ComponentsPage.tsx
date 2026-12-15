@@ -4,6 +4,7 @@ import {
   isBuiltIn,
   stockLength,
   terminalLevels,
+  throughHoleOf,
   type ComponentListItem,
 } from "@cabinet-planner/shared";
 import {
@@ -39,6 +40,13 @@ function sizeText(c: ComponentListItem) {
       return `${formatMm(c.width)} wide, ${formatMm(c.depth)} profile`;
     case "GUTTER":
       return `${formatMm(c.width)} wide${c.depth > 0 ? `, ${formatMm(c.depth)} high` : ""}`;
+    case "THROUGH_HOLE": {
+      const hole = throughHoleOf(c);
+      if (!hole) return formatDims(c.width, c.height);
+      const size = (s: { width: number; height: number }) =>
+        hole.shape === "ROUND" ? `Ø ${formatMm(s.width)}` : formatDims(s.width, s.height);
+      return `hole ${size(hole.cut)}${hole.flange ? `, flange ${size(hole.flange)}` : ""}`;
+    }
     default:
       return formatDims(c.width, c.height, c.depth);
   }

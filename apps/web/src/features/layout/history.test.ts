@@ -19,6 +19,7 @@ const part = (kind: Placement["part"]["kind"], extra: Partial<Placement["part"]>
   expandable: false,
   fillColor: null,
   attributes: kind === "RAIL" ? { stockLength: 20000 } : {},
+  imagePath: null,
   active: true,
   ...extra,
 });

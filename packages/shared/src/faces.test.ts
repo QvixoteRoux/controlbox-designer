@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { ThroughHoleSize } from "./schemas/component.js";
 import {
   crossesDoors,
   defaultWindow,
   defaultBottomPlate,
   defaultWindows,
   faceNeighbours,
+  flangeShape,
   faceSize,
   fitsOnFace,
   gridPositions,
@@ -239,6 +241,72 @@ describe("bottom plate", () => {
     expect(w.get(3)?.overlaps).toEqual([]);
     expect(w.get(4)?.overlaps).toEqual([1]);
     expect(w.get(5)?.overlaps).toEqual([1]);
+  });
+});
+
+describe("through-hole parts", () => {
+  // A 22 mm pushbutton (+ 0.5 mm clearance) with a 30 mm bezel, and a 100 × 80 mm HMI
+  // (+ 1 mm) with a 120 × 100 mm front frame.
+  const button: ThroughHoleSize = {
+    shape: "ROUND" as const,
+    cut: { width: 225, height: 225 },
+    flange: { width: 300, height: 300 },
+  };
+  const hmi: ThroughHoleSize = {
+    shape: "RECT" as const,
+    cut: { width: 1010, height: 810 },
+    flange: { width: 1200, height: 1000 },
+  };
+  const hole = (
+    id: number,
+    x: number,
+    y: number,
+    throughHole: ThroughHoleSize,
+    face = "FRONT" as const,
+  ) => ({
+    id,
+    kind: throughHole.shape === "ROUND" ? "ROUND_HOLE" : "RECT_HOLE",
+    face,
+    x,
+    y,
+    width: null,
+    height: null,
+    diameter: null,
+    throughHole,
+  });
+
+  it("cut the part's hole: round by its centre, rectangular by its top-left corner", () => {
+    expect(openingShape(hole(1, 500, 500, button))).toEqual(circle(500, 500, 225));
+    expect(openingShape(hole(1, 500, 500, hmi))).toEqual(rect(500, 500, 1010, 810));
+  });
+
+  it("centre the flange on the hole", () => {
+    expect(flangeShape(hole(1, 500, 500, button))).toEqual(circle(500, 500, 300));
+    expect(flangeShape(hole(1, 500, 500, hmi))).toEqual(rect(405, 405, 1200, 1000));
+    expect(flangeShape(hole(1, 500, 500, { ...button, flange: null }))).toBeNull();
+  });
+
+  it("warn when flanges cover each other or another hole, or stick out past the face", () => {
+    const w = openingWarnings(cabinet, [
+      hole(1, 500, 500, button),
+      hole(2, 800, 500, button), // 30 mm from hole 1: the bezels only touch
+      hole(3, 1030, 500, button), // 23 mm from hole 2: the bezels overlap, the cuts don't
+      { id: 4, face: "FRONT" as const, x: 1100, y: 300, width: 100, height: 100, diameter: null }, // under hole 3's bezel, clear of its cut
+      hole(5, 140, 2000, button), // bezel crosses the left edge, the cut doesn't
+    ]);
+    expect(w.get(1)?.overlaps).toEqual([]);
+    expect(w.get(2)?.overlaps).toEqual([3]);
+    expect(w.get(3)?.overlaps).toEqual([2, 4]);
+    expect(w.get(4)?.overlaps).toEqual([3]);
+    expect(w.get(5)?.outside).toBe(true);
+  });
+
+  it("on a bottom plate, only the cut counts against the plate's edge", () => {
+    const plate = { id: 1, ...defaultBottomPlate(cabinet), diameter: null };
+    // The cut (centre 72 mm, radius 11.25 mm) is on the plate; the bezel crosses its edge at 60 mm.
+    const w = openingWarnings(cabinet, [plate, hole(2, 720, 1000, button, "BOTTOM" as never)]);
+    expect(w.get(1)?.overlaps).toEqual([]);
+    expect(w.get(2)?.overlaps).toEqual([]);
   });
 });
 

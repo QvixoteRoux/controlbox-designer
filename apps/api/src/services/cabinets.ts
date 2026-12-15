@@ -1,10 +1,12 @@
 import {
-  canMountInHole,
   defaultBottomPlate,
   defaultPlatenSize,
   defaultWindows,
   doorProblem,
+  fitsHole,
   gridPositions,
+  OpeningSnapshot,
+  throughHoleOf,
   type CreateCabinetInput,
   type GlandArrayInput,
   type OpeningInput,
@@ -120,9 +122,45 @@ const openingInclude = {
       partNumber: true,
       code: true,
       description: true,
+      width: true,
+      height: true,
+      attributes: true,
     },
   },
 } as const satisfies Prisma.CabinetOpeningInclude;
+type OpeningRow = Prisma.CabinetOpeningGetPayload<{ include: typeof openingInclude }>;
+
+/**
+ * An opening as the API returns it. Released openings draw their gland and part from the
+ * snapshot taken on release (guidelines/revisions.md); working ones from the live catalog. A
+ * through-hole part also gives the hole its cut and flange.
+ */
+function toOpening({ snapshot, gland, component, ...o }: OpeningRow) {
+  const parsed = snapshot === null ? null : OpeningSnapshot.safeParse(snapshot);
+  const frozen = parsed?.success ? parsed.data : null;
+  const part = frozen?.component
+    ? { ...frozen.component, id: frozen.component.componentId }
+    : component;
+  return {
+    ...o,
+    gland: frozen?.gland
+      ? {
+          id: frozen.gland.glandId,
+          size: frozen.gland.size,
+          holeDiameter: frozen.gland.holeDiameter,
+        }
+      : gland,
+    component: part && {
+      id: part.id,
+      kind: part.kind,
+      manufacturer: part.manufacturer,
+      partNumber: part.partNumber,
+      code: part.code,
+      description: part.description,
+    },
+    throughHole: part ? throughHoleOf(part) : null,
+  };
+}
 
 export async function getCabinet(db: PrismaClient, ref: RevisionRef, cabinetId: number) {
   const revision = await findRevision(db, ref);
@@ -135,7 +173,7 @@ export async function getCabinet(db: PrismaClient, ref: RevisionRef, cabinetId: 
       openings: { include: openingInclude, orderBy: [{ face: "asc" }, { id: "asc" }] },
     },
   });
-  return { ...cabinet, context: contextOf(revision) };
+  return { ...cabinet, openings: cabinet.openings.map(toOpening), context: contextOf(revision) };
 }
 
 // ── Cabinet writes ──
@@ -287,8 +325,11 @@ export async function setBottomPlate(
 
 // ── Openings ──
 
-/** Maps the input to columns, clearing the size fields that don't belong to its kind. */
-function openingData(input: OpeningInput) {
+/**
+ * Maps the input to columns, clearing the size fields that don't belong to its kind. A hole that
+ * holds a through-hole part has no size of its own: it takes the part's cut.
+ */
+function openingData(input: OpeningInput, holdsThroughHole = false) {
   const common = {
     kind: input.kind,
     face: input.face,
@@ -304,10 +345,17 @@ function openingData(input: OpeningInput) {
   };
   switch (input.kind) {
     case "WINDOW":
-    case "RECT_HOLE":
       return { ...common, width: input.width, height: input.height };
+    case "RECT_HOLE":
+      return holdsThroughHole
+        ? { ...common, componentId: input.componentId }
+        : { ...common, width: input.width, height: input.height, componentId: input.componentId };
     case "ROUND_HOLE":
-      return { ...common, diameter: input.diameter, componentId: input.componentId };
+      return {
+        ...common,
+        diameter: holdsThroughHole ? null : input.diameter,
+        componentId: input.componentId,
+      };
     case "CABLE_GLAND":
       return { ...common, glandId: input.glandId };
     case "BOTTOM_PLATE":
@@ -329,24 +377,45 @@ async function assertGlandUsable(tx: Tx, glandId: number, currentGlandId: number
   }
 }
 
+const SHAPE_WORDS = { ROUND: "round", RECT: "rectangular" } as const;
+
 /**
- * A component newly mounted in a hole must be active and of a kind that fits in a hole; an
- * opening may keep a component that was deactivated later.
+ * Checks the part a round or rectangular hole is to hold, and tells whether it's a through-hole
+ * part (then the hole takes its cut). A new choice must be an active through-hole part of the
+ * hole's shape (owner, 2026-12-14). A hole may keep its part when that part was deactivated
+ * later, and a round hole that held a Standard, Safety or Fuse part before keeps it, with its
+ * own diameter.
  */
-async function assertComponentMountable(
+async function checkHolePart(
   tx: Tx,
-  componentId: number | null,
-  currentComponentId: number | null,
-) {
-  if (componentId === null || componentId === currentComponentId) return;
-  const component = await tx.component.findUnique({ where: { id: componentId } });
+  input: OpeningInput,
+  current: { kind: string; componentId: number | null } | null,
+): Promise<boolean> {
+  if ((input.kind !== "ROUND_HOLE" && input.kind !== "RECT_HOLE") || input.componentId === null) {
+    return false;
+  }
+  const component = await tx.component.findUnique({ where: { id: input.componentId } });
   if (!component) throw new HttpError(400, "Unknown component");
-  if (!canMountInHole(component.kind)) {
-    throw new HttpError(400, `${component.partNumber} can't be mounted in a hole`);
+  const kept = current?.componentId === component.id;
+  if (fitsHole(component, input.kind)) {
+    if (!component.active && !kept) {
+      throw new HttpError(400, `Component ${component.partNumber} is no longer active`);
+    }
+    return true;
   }
-  if (!component.active) {
-    throw new HttpError(400, `Component ${component.partNumber} is no longer active`);
+  const part = throughHoleOf(component);
+  if (part) {
+    const hole = input.kind === "ROUND_HOLE" ? "ROUND" : "RECT";
+    throw new HttpError(
+      400,
+      `${component.partNumber} is ${SHAPE_WORDS[part.shape]}, so it doesn't fit a ${SHAPE_WORDS[hole]} hole`,
+    );
   }
+  if (kept && current?.kind === "ROUND_HOLE" && input.kind === "ROUND_HOLE") {
+    if (input.diameter === null) throw new HttpError(400, "Type the hole's diameter");
+    return false;
+  }
+  throw new HttpError(400, `Only through-hole parts can be mounted in a hole`);
 }
 
 async function findOpening(tx: Tx, cabinetId: number, openingId: number) {
@@ -365,11 +434,12 @@ export async function createOpening(
   return inEditableRevision(db, revision.id, async (tx) => {
     await findCabinet(tx, revision.id, cabinetId);
     if (input.kind === "CABLE_GLAND") await assertGlandUsable(tx, input.glandId, null);
-    if (input.kind === "ROUND_HOLE") await assertComponentMountable(tx, input.componentId, null);
-    return tx.cabinetOpening.create({
-      data: { cabinetId, ...openingData(input) },
+    const throughHole = await checkHolePart(tx, input, null);
+    const created = await tx.cabinetOpening.create({
+      data: { cabinetId, ...openingData(input, throughHole) },
       include: openingInclude,
     });
+    return toOpening(created);
   });
 }
 
@@ -408,11 +478,11 @@ export async function createGlandArray(
         }),
       );
     }
-    return created;
+    return created.map(toOpening);
   });
 }
 
-/** Replaces an opening (its kind may change). Only round holes keep a mounted component. */
+/** Replaces an opening (its kind may change). Only holes keep a mounted part. */
 export async function replaceOpening(
   db: PrismaClient,
   ref: RevisionRef,
@@ -425,14 +495,13 @@ export async function replaceOpening(
     await findCabinet(tx, revision.id, cabinetId);
     const current = await findOpening(tx, cabinetId, openingId);
     if (input.kind === "CABLE_GLAND") await assertGlandUsable(tx, input.glandId, current.glandId);
-    if (input.kind === "ROUND_HOLE") {
-      await assertComponentMountable(tx, input.componentId, current.componentId);
-    }
-    return tx.cabinetOpening.update({
+    const throughHole = await checkHolePart(tx, input, current);
+    const updated = await tx.cabinetOpening.update({
       where: { id: openingId },
-      data: openingData(input),
+      data: openingData(input, throughHole),
       include: openingInclude,
     });
+    return toOpening(updated);
   });
 }
 

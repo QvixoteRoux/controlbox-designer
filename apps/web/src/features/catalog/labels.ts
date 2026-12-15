@@ -3,8 +3,10 @@ import type { ComponentKind, TerminalColor } from "@cabinet-planner/shared";
 export const COMPONENT_KIND_LABELS: Record<ComponentKind, string> = {
   STANDARD: "Standard",
   SAFETY: "Safety",
+  SAFETY_CONTROLLER: "Safety controller",
   FUSE: "Fuse",
   RELAY: "Relay",
+  THROUGH_HOLE: "Through-hole",
   TERMINAL_BLOCK: "Terminal block",
   GROUND_TERMINAL: "Ground terminal",
   GUTTER: "Wire duct (gutter)",

@@ -1,4 +1,9 @@
-import { componentColumns, isBuiltIn, type ComponentInput } from "@cabinet-planner/shared";
+import {
+  componentColumns,
+  isBuiltIn,
+  throughHoleOf,
+  type ComponentInput,
+} from "@cabinet-planner/shared";
 import { HttpError } from "../errors.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 
@@ -91,8 +96,9 @@ export async function createComponent(db: PrismaClient, input: ComponentInput) {
 }
 
 /**
- * Replaces a component's data. Its kind can only change while nothing uses it: placements and
- * holes depend on it (a rail's length, a hole-mounted part…). The image is kept.
+ * Replaces a component's data. Its kind, and a through-hole part's shape, can only change while
+ * nothing uses it: placements and holes depend on it (a rail's length, a hole's shape…). The
+ * image is kept.
  */
 export async function updateComponent(db: PrismaClient, id: number, input: ComponentInput) {
   const current = await findComponent(db, id);
@@ -104,6 +110,10 @@ export async function updateComponent(db: PrismaClient, id: number, input: Compo
     throw new HttpError(409, "This component is in use, so its kind can't change");
   }
   const data = componentColumns(input);
+  // Holes take a through-hole part of their own shape (round or rectangular).
+  if (uses(current) > 0 && throughHoleOf(current)?.shape !== throughHoleOf(data)?.shape) {
+    throw new HttpError(409, "This part is mounted in a hole, so its shape can't change");
+  }
   if (current.expandable && !data.expandable) {
     // Rows in released revisions keep their snapshot; working ones would lose their count.
     const rows = await db.placement.count({

@@ -1,5 +1,6 @@
 import {
   BUILT_IN_RAIL,
+  centredRailEdgeOffset,
   ComponentInput,
   ComponentKind,
   DEFAULT_STOCK_LENGTH,
@@ -8,7 +9,10 @@ import {
   RelayAttributes,
   stockLength,
   terminalLevels,
+  ThroughHoleAttributes,
   toMm,
+  type HoleShape,
+  unitsToInches,
   type ComponentListItem,
 } from "@cabinet-planner/shared";
 import {
@@ -25,6 +29,7 @@ import {
   Text,
   Textarea,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
@@ -75,6 +80,11 @@ interface Values {
     base: { manufacturer: string; partNumber: string; width: Num; height: Num; depth: Num };
     /** Relays on a base: base + relay as mounted. */
     mountedDepth: Num;
+    /** Through-hole parts: the hole's shape; the body is width (× height) above. */
+    shape: HoleShape;
+    clearance: Num;
+    hasFlange: boolean;
+    flange: { width: Num; height: Num };
   };
 }
 
@@ -82,12 +92,18 @@ const LENGTH_FIELDS = ["height", "width", "depth", "railEdgeOffset"] as const;
 const BASE_LENGTH_FIELDS = ["width", "height", "depth"] as const;
 /** Kinds with the Standard fields (voltage, phases, rail mount, inches). */
 const standardLike = (kind: ComponentKind) =>
-  kind === "STANDARD" || kind === "SAFETY" || kind === "FUSE" || kind === "RELAY";
+  kind === "STANDARD" ||
+  kind === "SAFETY" ||
+  kind === "SAFETY_CONTROLLER" ||
+  kind === "FUSE" ||
+  kind === "RELAY";
 const allowsInches = standardLike;
 /** Kinds that can be expandable (rows of modules). Not relays. */
 const canExpand = (kind: ComponentKind) =>
-  kind === "STANDARD" || kind === "SAFETY" || kind === "FUSE";
+  kind === "STANDARD" || kind === "SAFETY" || kind === "SAFETY_CONTROLLER" || kind === "FUSE";
 const isTerminal = (kind: ComponentKind) => kind === "TERMINAL_BLOCK" || kind === "GROUND_TERMINAL";
+/** Kinds with an input voltage and phases. */
+const hasElectrical = (kind: ComponentKind) => standardLike(kind) || kind === "THROUGH_HOLE";
 
 /** Form values → the API body for the chosen kind (sizes to 0.1 mm; inches to whole mm). */
 function toApi(v: Values) {
@@ -111,6 +127,7 @@ function toApi(v: Values) {
   switch (v.kind) {
     case "STANDARD":
     case "SAFETY":
+    case "SAFETY_CONTROLLER":
     case "FUSE":
       return {
         ...identity,
@@ -154,6 +171,25 @@ function toApi(v: Values) {
         },
       };
     }
+    case "THROUGH_HOLE": {
+      const { shape, clearance, hasFlange, flange } = v.attributes;
+      const round = shape === "ROUND";
+      return {
+        ...identity,
+        inputVoltage: optionalText(v.inputVoltage),
+        phases: v.phases === "" ? null : Number(v.phases),
+        width: len(v.width),
+        height: round ? null : len(v.height),
+        depth: v.depth === "" ? 0 : len(v.depth),
+        attributes: {
+          shape,
+          clearance: clearance === "" ? 0 : len(clearance),
+          flange: hasFlange
+            ? { width: len(flange.width), height: round ? null : len(flange.height) }
+            : null,
+        },
+      };
+    }
     case "TERMINAL_BLOCK":
     case "GROUND_TERMINAL":
       return {
@@ -189,6 +225,8 @@ function initialValues(c: ComponentListItem | null): Values {
   const stock = c ? stockLength(c) : null;
   // A relay keeps its own size and its base as typed; its columns hold the outline of both.
   const relay = c?.kind === "RELAY" ? RelayAttributes.safeParse(c.attributes).data : undefined;
+  const hole =
+    c?.kind === "THROUGH_HOLE" ? ThroughHoleAttributes.safeParse(c.attributes).data : undefined;
   const sizes = relay?.relay ?? c;
   return {
     kind: c?.kind ?? "STANDARD",
@@ -222,6 +260,10 @@ function initialValues(c: ComponentListItem | null): Values {
         depth: mm(relay?.base?.depth),
       },
       mountedDepth: mm(relay?.mountedDepth),
+      shape: hole?.shape ?? "ROUND",
+      clearance: hole ? mm(hole.clearance) : 0,
+      hasFlange: (hole?.flange ?? null) !== null,
+      flange: { width: mm(hole?.flange?.width), height: mm(hole?.flange?.height) },
     },
   };
 }
@@ -263,8 +305,16 @@ function ComponentForm({
   const { kind } = v;
   const unit = allowsInches(kind) ? v.unit : "mm";
   const len = lengthInputProps(unit);
-  // Placements and holes depend on the kind, so it's fixed once the part is used.
+  // Placements and holes depend on the kind (and a hole on its part's shape), so they're fixed
+  // once the part is used.
   const kindLocked = component?.inUse ?? false;
+  const round = v.attributes.shape === "ROUND";
+  // The hole to cut, shown as the sizes are typed: body + clearance.
+  const cutText = (() => {
+    const clear = typeof v.attributes.clearance === "number" ? v.attributes.clearance : 0;
+    const plus = (n: Num) => (typeof n === "number" ? `${+(n + clear).toFixed(1)}` : "?");
+    return round ? `Ø ${plus(v.width)} mm` : `${plus(v.width)} × ${plus(v.height)} mm`;
+  })();
   // The DIN rail is built in: fixed kind, identity and sizes. No other part can become a rail.
   const builtIn = component !== null && isBuiltIn(component);
   const kindOptions = ComponentKind.options
@@ -274,6 +324,17 @@ function ComponentForm({
   const typeOptions = (types.data ?? [])
     .filter((t) => t.active || String(t.id) === v.typeId)
     .map((t) => ({ value: String(t.id), label: t.active ? t.name : `${t.name} – inactive` }));
+
+  // "Centre on rail": the offset that lines the part's centre up with the rail's. A relay on a
+  // base is measured from the base, so the base's height counts.
+  const onBase = kind === "RELAY" && v.attributes.baseMount;
+  const centred = centredRailEdgeOffset(
+    lengthToUnits(onBase ? v.attributes.base.height : v.height, unit),
+  );
+  const centreOnRail = () => {
+    if (centred === null) return;
+    form.setFieldValue("railEdgeOffset", unit === "mm" ? toMm(centred) : unitsToInches(centred));
+  };
 
   const switchUnit = (to: LengthUnit) => {
     const values = form.getValues();
@@ -394,7 +455,83 @@ function ComponentForm({
           </>
         )}
 
-        {kind !== "RAIL" && kind !== "GUTTER" && (
+        {kind === "THROUGH_HOLE" && (
+          <Stack gap="xs">
+            <Text size="sm" c="dimmed">
+              Mounts in a hole in a cabinet face, never on the platen. Picking it for a hole sets
+              the hole's size.
+            </Text>
+            <Group justify="space-between" align="flex-end">
+              <Text size="sm" fw={500}>
+                Body (the part that goes through the hole)
+              </Text>
+              <SegmentedControl
+                size="xs"
+                disabled={kindLocked}
+                data={[
+                  { value: "ROUND", label: "Round" },
+                  { value: "RECT", label: "Rectangular" },
+                ]}
+                {...form.getInputProps("attributes.shape")}
+              />
+            </Group>
+            {kindLocked && (
+              <Text size="xs" c="dimmed">
+                In use: the shape can't change.
+              </Text>
+            )}
+            <SimpleGrid cols={3}>
+              <NumberInput
+                label={round ? "Diameter" : "Width"}
+                {...mmInputProps}
+                {...form.getInputProps("width")}
+              />
+              {!round && (
+                <NumberInput label="Height" {...mmInputProps} {...form.getInputProps("height")} />
+              )}
+              <NumberInput
+                label="Depth"
+                description="Behind the panel, optional"
+                {...mmInputProps}
+                {...form.getInputProps("depth")}
+              />
+            </SimpleGrid>
+            <SimpleGrid cols={3}>
+              <NumberInput
+                label="Clearance"
+                description="Added to each size"
+                {...mmInputProps}
+                {...form.getInputProps("attributes.clearance")}
+              />
+              <Stack gap={0} justify="flex-end" style={{ gridColumn: "span 2" }}>
+                <Text size="sm">Hole to cut: {cutText}</Text>
+              </Stack>
+            </SimpleGrid>
+            <Switch
+              label="Flange"
+              description="Outside the cabinet and larger than the hole (a bezel, an HMI's front frame), centred on it"
+              {...form.getInputProps("attributes.hasFlange", { type: "checkbox" })}
+            />
+            {v.attributes.hasFlange && (
+              <SimpleGrid cols={3}>
+                <NumberInput
+                  label={round ? "Flange diameter" : "Flange width"}
+                  {...mmInputProps}
+                  {...form.getInputProps("attributes.flange.width")}
+                />
+                {!round && (
+                  <NumberInput
+                    label="Flange height"
+                    {...mmInputProps}
+                    {...form.getInputProps("attributes.flange.height")}
+                  />
+                )}
+              </SimpleGrid>
+            )}
+          </Stack>
+        )}
+
+        {kind !== "RAIL" && kind !== "GUTTER" && kind !== "THROUGH_HOLE" && (
           <>
             <Group justify="space-between" align="flex-end">
               <Text size="sm" fw={500}>
@@ -509,7 +646,7 @@ function ComponentForm({
           </SimpleGrid>
         )}
 
-        {standardLike(kind) && (
+        {hasElectrical(kind) && (
           <SimpleGrid cols={2}>
             <TextInput
               label={kind === "RELAY" ? "Coil voltage" : "Input voltage"}
@@ -549,16 +686,35 @@ function ComponentForm({
         )}
         {(isTerminal(kind) || (standardLike(kind) && v.railMount)) && (
           <SimpleGrid cols={2}>
-            <NumberInput
-              label="Rail edge offset"
-              description={
-                kind === "RELAY" && v.attributes.baseMount
-                  ? "From the base's top edge to the rail's top edge"
-                  : "From the part's top edge to the rail's top edge"
-              }
-              {...len}
-              {...form.getInputProps("railEdgeOffset")}
-            />
+            <Stack gap={4}>
+              <NumberInput
+                label="Rail edge offset"
+                description={
+                  onBase
+                    ? "From the base's top edge to the rail's top edge"
+                    : "From the part's top edge to the rail's top edge"
+                }
+                {...len}
+                {...form.getInputProps("railEdgeOffset")}
+              />
+              <Tooltip
+                label={
+                  centred === null
+                    ? `Needs a ${onBase ? "base " : ""}height of at least 35 mm`
+                    : `Puts the ${onBase ? "base" : "part"}'s centre on the rail's centre line`
+                }
+              >
+                <Button
+                  variant="subtle"
+                  size="compact-xs"
+                  style={{ alignSelf: "flex-start" }}
+                  data-disabled={centred === null || undefined}
+                  onClick={centreOnRail}
+                >
+                  Centre on rail
+                </Button>
+              </Tooltip>
+            </Stack>
             <Switch
               mt="lg"
               label="Snappable"

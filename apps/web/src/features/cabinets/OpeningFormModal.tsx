@@ -1,12 +1,13 @@
 import {
   BOTTOM_PLATE_RADIUS,
-  canMountInHole,
   Face,
   faceSize,
+  fitsHole,
   GlandArrayInput,
   gridWarnings,
   OpeningInput,
   OpeningKind,
+  throughHoleOf,
   toMm,
   type Opening,
 } from "@cabinet-planner/shared";
@@ -28,7 +29,7 @@ import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "../../lib/api";
-import { formatMm } from "../../lib/format";
+import { formatDims, formatMm } from "../../lib/format";
 import { convertingResolver, mmInputProps, mmToUnits, unitsToMm } from "../../lib/forms";
 import { componentsQuery } from "../catalog/api";
 import { partLabel } from "../catalog/labels";
@@ -47,7 +48,7 @@ interface Values {
   /** Bottom plates only. */
   cornerRadius: number | string;
   glandId: string | null;
-  /** Round holes: catalog component mounted in the hole. */
+  /** Round and rectangular holes: the through-hole part mounted in the hole. */
   componentId: string | null;
   label: string;
   /** Cable glands only, when adding: create a grid instead of one hole. */
@@ -61,20 +62,30 @@ interface Values {
 const label = (v: Values) => (v.label.trim() === "" ? null : v.label);
 const glandId = (v: Values) => (v.glandId === null ? undefined : Number(v.glandId));
 const count = (n: number | string) => (typeof n === "number" ? n : NaN);
+/** A size the hole may leave out when it holds a through-hole part (the API then asks for it). */
+const optionalSize = (n: number | string) => (n === "" ? null : mmToUnits(n));
+const componentId = (v: Values) => (v.componentId === null ? null : Number(v.componentId));
 
 /** Form values (mm) → the API's OpeningInput for the chosen kind (0.1 mm units). */
 function toOpening(v: Values) {
   const base = { face: v.face, x: mmToUnits(v.x), y: mmToUnits(v.y), label: label(v) };
   switch (v.kind) {
     case "WINDOW":
-    case "RECT_HOLE":
       return { kind: v.kind, ...base, width: mmToUnits(v.width), height: mmToUnits(v.height) };
+    case "RECT_HOLE":
+      return {
+        kind: v.kind,
+        ...base,
+        width: optionalSize(v.width),
+        height: optionalSize(v.height),
+        componentId: componentId(v),
+      };
     case "ROUND_HOLE":
       return {
         kind: v.kind,
         ...base,
-        diameter: mmToUnits(v.diameter),
-        componentId: v.componentId === null ? null : Number(v.componentId),
+        diameter: optionalSize(v.diameter),
+        componentId: componentId(v),
       };
     case "CABLE_GLAND":
       return { kind: v.kind, ...base, glandId: glandId(v) };
@@ -189,6 +200,8 @@ function OpeningForm({
   const chooseKind = (k: string | null) => {
     const next = OpeningKind.safeParse(k);
     if (!next.success) return;
+    // A part fits one shape of hole only, so another kind of opening starts without one.
+    if (next.data !== form.getValues().kind) form.setFieldValue("componentId", null);
     form.setFieldValue("kind", next.data);
     if (next.data === "BOTTOM_PLATE") form.setFieldValue("face", "BOTTOM");
   };
@@ -202,13 +215,29 @@ function OpeningForm({
     }));
   const selectedGland = glands.data?.find((g) => String(g.id) === values.glandId);
 
-  // Parts that fit in a hole: active ones, plus the current one even if deactivated since.
-  const componentOptions = (components.data ?? [])
-    .filter((c) => canMountInHole(c.kind) && (c.active || c.id === opening?.componentId))
-    .map((c) => ({
-      value: String(c.id),
-      label: `${partLabel(c)}${c.description ? ` – ${c.description}` : ""}${c.active ? "" : " (inactive)"}`,
-    }));
+  // Through-hole parts of the hole's shape: active ones, plus the current one even if it was
+  // deactivated since (or, in an older hole, isn't a through-hole part).
+  const isHole = kind === "ROUND_HOLE" || kind === "RECT_HOLE";
+  const componentOptions = isHole
+    ? (components.data ?? [])
+        .filter((c) => c.id === opening?.componentId || (c.active && fitsHole(c, kind)))
+        .map((c) => ({
+          value: String(c.id),
+          label: `${partLabel(c)}${c.description ? ` – ${c.description}` : ""}${c.active ? "" : " (inactive)"}`,
+        }))
+    : [];
+  // The chosen part's cut and flange: then the hole has no size of its own.
+  const chosen = components.data?.find((c) => String(c.id) === values.componentId);
+  const throughHole =
+    isHole && values.componentId !== null
+      ? chosen
+        ? throughHoleOf(chosen)
+        : String(opening?.componentId) === values.componentId
+          ? (opening?.throughHole ?? null)
+          : null
+      : null;
+  const sizeText = (s: { width: number; height: number }) =>
+    kind === "ROUND_HOLE" ? `Ø ${formatMm(s.width)}` : formatDims(s.width, s.height);
 
   // Live warnings for the array, once enough is filled in to place the holes.
   const parsedArray = arrayMode ? GlandArrayInput.safeParse(toGlandArray(values)) : null;
@@ -295,7 +324,28 @@ function OpeningForm({
           <NumberInput label="Y" {...mmInputProps} allowNegative {...form.getInputProps("y")} />
         </SimpleGrid>
 
-        {byCorner(kind) && (
+        {isHole && (
+          <Select
+            label="Mounted part"
+            description={`Optional: a ${kind === "ROUND_HOLE" ? "round" : "rectangular"} through-hole part (pushbutton, pilot light, HMI…). Its size sets the hole's.`}
+            placeholder="None"
+            data={componentOptions}
+            clearable
+            searchable
+            nothingFoundMessage="No through-hole parts of this shape in the catalog"
+            {...form.getInputProps("componentId")}
+          />
+        )}
+        {throughHole && (
+          <Alert color="gray" p="xs">
+            Hole to cut: {sizeText(throughHole.cut)}, from the catalog
+            {throughHole.flange &&
+              `; flange ${sizeText(throughHole.flange)} outside, centred on it`}
+            .
+          </Alert>
+        )}
+
+        {byCorner(kind) && !throughHole && (
           <SimpleGrid cols={2}>
             <NumberInput label="Width" {...mmInputProps} {...form.getInputProps("width")} />
             <NumberInput label="Height" {...mmInputProps} {...form.getInputProps("height")} />
@@ -309,20 +359,8 @@ function OpeningForm({
             {...form.getInputProps("cornerRadius")}
           />
         )}
-        {kind === "ROUND_HOLE" && (
-          <>
-            <NumberInput label="Diameter" {...mmInputProps} {...form.getInputProps("diameter")} />
-            <Select
-              label="Mounted component"
-              description="Optional: pushbutton, pilot light, selector…"
-              placeholder="None"
-              data={componentOptions}
-              clearable
-              searchable
-              nothingFoundMessage="No matching parts in the catalog"
-              {...form.getInputProps("componentId")}
-            />
-          </>
+        {kind === "ROUND_HOLE" && !throughHole && (
+          <NumberInput label="Diameter" {...mmInputProps} {...form.getInputProps("diameter")} />
         )}
 
         {arrayMode && (

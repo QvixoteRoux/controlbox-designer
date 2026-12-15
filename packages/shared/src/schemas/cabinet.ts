@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Extra, Id, PositiveUnits, Units } from "./common.js";
-import { ComponentRef } from "./component.js";
+import { ComponentRef, ThroughHoleSize } from "./component.js";
 import { CabinetMaterial, Face, HingeSide, OpeningKind } from "./enums.js";
 import { GlandRef } from "./gland.js";
 import { MachineRevision, RevisionParams, RevisionSummary } from "./project.js";
@@ -144,7 +144,15 @@ const openingBase = {
   label: z.string().trim().max(50).nullable().default(null),
 };
 
-/** POST / PUT body. `kind` decides which size fields apply (a DB check enforces it too). */
+const sizeRequired = (field: string) => ({
+  message: "Required, or pick a part for the hole",
+  path: [field],
+});
+
+/**
+ * POST / PUT body. `kind` decides which size fields apply (a DB check enforces it too). A round
+ * or rectangular hole either has its own size or holds a through-hole part, whose cut it takes.
+ */
 export const OpeningInput = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("WINDOW"),
@@ -152,19 +160,28 @@ export const OpeningInput = z.discriminatedUnion("kind", [
     width: PositiveUnits,
     height: PositiveUnits,
   }),
-  z.object({
-    kind: z.literal("RECT_HOLE"),
-    ...openingBase,
-    width: PositiveUnits,
-    height: PositiveUnits,
-  }),
-  z.object({
-    kind: z.literal("ROUND_HOLE"),
-    ...openingBase,
-    diameter: PositiveUnits,
-    /** Catalog component mounted in the hole (pushbutton, pilot light…): STANDARD or FUSE. */
-    componentId: Id.nullable().default(null),
-  }),
+  z
+    .object({
+      kind: z.literal("RECT_HOLE"),
+      ...openingBase,
+      /** Left out (null) when the hole holds a part: it takes the part's cut. */
+      width: PositiveUnits.nullable().default(null),
+      height: PositiveUnits.nullable().default(null),
+      /** A rectangular through-hole part mounted in the hole. */
+      componentId: Id.nullable().default(null),
+    })
+    .refine((o) => o.componentId !== null || o.width !== null, sizeRequired("width"))
+    .refine((o) => o.componentId !== null || o.height !== null, sizeRequired("height")),
+  z
+    .object({
+      kind: z.literal("ROUND_HOLE"),
+      ...openingBase,
+      /** Left out (null) when the hole holds a through-hole part: it takes the part's cut. */
+      diameter: PositiveUnits.nullable().default(null),
+      /** A round through-hole part mounted in the hole (pushbutton, pilot light…). */
+      componentId: Id.nullable().default(null),
+    })
+    .refine((o) => o.componentId !== null || o.diameter !== null, sizeRequired("diameter")),
   z.object({ kind: z.literal("CABLE_GLAND"), ...openingBase, glandId: Id }),
   z
     .object({
@@ -236,6 +253,8 @@ export const Opening = z.object({
   label: z.string().nullable(),
   gland: GlandRef.nullable(),
   component: ComponentRef.nullable(),
+  /** The through-hole part's cut and flange (frozen on release); null for other openings. */
+  throughHole: ThroughHoleSize.nullable(),
 });
 export type Opening = z.infer<typeof Opening>;
 

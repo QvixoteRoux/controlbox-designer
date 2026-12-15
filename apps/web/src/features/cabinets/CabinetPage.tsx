@@ -71,7 +71,16 @@ const openingSize = (o: Opening) =>
       ? `Ø ${formatMm(o.diameter)}`
       : o.gland
         ? `${o.gland.size} (Ø ${formatMm(o.gland.holeDiameter)})`
-        : "–";
+        : o.throughHole
+          ? throughHoleSize(o.throughHole)
+          : "–";
+
+/** A through-hole part's cut, and its flange when it has one. */
+function throughHoleSize({ shape, cut, flange }: NonNullable<Opening["throughHole"]>) {
+  const size = (s: { width: number; height: number }) =>
+    shape === "ROUND" ? `Ø ${formatMm(s.width)}` : formatDims(s.width, s.height);
+  return `${size(cut)}${flange ? `, flange ${size(flange)}` : ""}`;
+}
 
 export function CabinetPage() {
   const { cabinetId, ...ref } = CabinetParams.parse(useParams());

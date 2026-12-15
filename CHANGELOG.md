@@ -4,8 +4,28 @@ What changed, newest first. The rules behind each change are in [guidelines/](gu
 
 ## 2026-12-14
 
+### Upgrading
+
+Two new migrations: `safety_controller_kind` (it also replaces the database check `components_expandable_kind`) and `through_hole_kind` (it replaces `cabinet_openings_shape` and adds `components_through_hole`). After pulling:
+
+```
+pnpm install
+pnpm --filter api prisma migrate dev
+pnpm --filter @cabinet-planner/shared build
+```
+
+The Docker image applies it on start.
+
 ### Catalog
 
+- **Safety controller kind:** safety controllers (PNOZmulti, Flexi Soft…) have their own kind, listed right after Safety and drawn in grape on the platen. Same fields as Safety; can be expandable, so a controller and its expansion modules go on the rail as one row. Not for round holes. A catalog ZIP with this kind imports only into an install that has it.
+
+- **Through-hole kind:** parts that mount in a hole in a cabinet face, never on the platen: pushbuttons, pilot lights, connectors, HMIs, fans. Listed after Relay. Round or rectangular; you type the body size and a **clearance** (added to each dimension), and the catalog shows the hole to cut. An optional **flange** is the part's front outside the cabinet, larger than the hole (an HMI's frame). Sizes in mm only. A part's shape can't change while it's mounted in a hole.
+- **Through-hole parts in holes:** round and rectangular holes can hold a through-hole part of the same shape. Picking one sets the hole's size from the catalog (it follows catalog edits until the revision is released), and the face drawing shows the flange as a dashed outline centred on the hole. Flanges count for the overlap, outside-the-face and across-the-doors warnings. Only through-hole parts can be picked from now on; round holes that already hold a Standard, Safety or Fuse part keep it and their typed diameter. Through-hole parts don't appear in the platen editor's part list. A catalog ZIP with this kind imports only into an install that has it.
+- **Fix:** released revisions showed a hole's gland or part from the live catalog instead of the release snapshot.
+
+- **Centre on rail:** a button under a part's rail edge offset fills in the offset that centres the part on the DIN rail, (height − 35 mm) / 2; for a relay on a base, the base's height.
+- **Pictures in the platen editor:** the properties panel shows the selected part's picture; click it to open it full size. Released revisions show the picture they were released with.
 - **Export / import:** the Components page exports the whole catalog (component types, cabinet types, cable glands, components and their pictures) as one ZIP, `catalog-YYYY-MM-DD.zip`. **Import catalog…** reads such a ZIP and shows every row as new, changed (with each field's old and new value), unchanged or refused, then applies only the rows you tick. Rows are matched by type name, gland size, and component manufacturer + part number. Use it to move a catalog between installs or keep a backup. Export: any signed-in user; import: Components permission. No migration.
 
 ## 2026-12-04

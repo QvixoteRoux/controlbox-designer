@@ -29,6 +29,7 @@ import {
   ColorSwatch,
   Divider,
   Group,
+  Image,
   List,
   NumberInput,
   SegmentedControl,
@@ -40,6 +41,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useState } from "react";
+import { imageUrl } from "../../lib/api";
 import { formatDims, formatMm } from "../../lib/format";
 import { COMPONENT_KIND_LABELS, TERMINAL_COLOR_LABELS } from "../catalog/labels";
 import type { kindColors } from "./colors";
@@ -94,6 +96,24 @@ export function PropertiesPanel({
           </Badge>
         )}
       </div>
+
+      {p.part.imagePath && (
+        <a
+          href={imageUrl(p.part.imagePath)}
+          target="_blank"
+          rel="noreferrer"
+          title="Open full size"
+        >
+          <Image
+            src={imageUrl(p.part.imagePath)}
+            alt={`${p.part.manufacturer} ${p.part.partNumber}`}
+            mah={180}
+            fit="contain"
+            radius="sm"
+            bd="1px solid var(--mantine-color-gray-3)"
+          />
+        </a>
+      )}
 
       {hasWarning(warnings) && warnings && (
         <Alert color="red" p="xs">

@@ -370,6 +370,37 @@ describe("expandable parts", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("places a safety controller with its expansion modules as a row", async () => {
+    const controller = await db.component.create({
+      data: { ...ioInput(true), kind: "SAFETY_CONTROLLER", partNumber: "SC-1" },
+    });
+    const row = await place({ componentId: controller.id, x: 0, y: 0, count: 3 });
+    expect(row).toMatchObject({ count: 3, part: { kind: "SAFETY_CONTROLLER", expandable: true } });
+  });
+
+  it("refuses a through-hole part: it mounts in a cabinet face", async () => {
+    const button = await db.component.create({
+      data: {
+        kind: "THROUGH_HOLE",
+        manufacturer: "Acme",
+        partNumber: "PB-1",
+        width: 220,
+        height: 220,
+        depth: 0,
+        attributes: { shape: "ROUND", clearance: 5, flange: null },
+      },
+    });
+    const res = await call(designer, "POST", `${cab}/placements`, {
+      componentId: button.id,
+      x: 0,
+      y: 0,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      message: "PB-1 mounts in a hole in a cabinet face, not on the platen",
+    });
+  });
+
   it("refuses a row of a part that isn't expandable", async () => {
     const io = await ioModule(false);
     const res = await call(designer, "POST", `${cab}/placements`, {

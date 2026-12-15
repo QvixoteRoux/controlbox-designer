@@ -2,12 +2,16 @@ import {
   ApiErrorBody,
   Cabinet,
   CabinetDetail,
+  ComponentInput,
+  componentColumns,
   Opening,
   Platen,
   RevisionDetail,
 } from "@cabinet-planner/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addUser, buildTestApp, builtInRail, db, login, resetDb } from "../../test/helpers.js";
+import { updateComponent } from "../services/components.js";
+import { releaseRevision as release } from "../services/revisions.js";
 
 let app: Awaited<ReturnType<typeof buildTestApp>>;
 beforeAll(async () => {
@@ -661,62 +665,196 @@ describe("a released revision", () => {
   });
 });
 
-describe("a component mounted in a round hole", () => {
+describe("through-hole parts in holes", () => {
   const add = (cabinetId: number, body: object) =>
     call(designer, "POST", `${cabinetUrl(cabinetId)}/openings`, body);
-  const hole = (componentId: number | null) => ({
+  const roundHole = (componentId: number | null, extra: object = {}) => ({
     kind: "ROUND_HOLE",
     face: "FRONT",
     x: 500,
     y: 500,
-    diameter: 225,
     componentId,
+    ...extra,
   });
-  const part = (partNumber: string, extra: object = {}) =>
+  const rectHole = (componentId: number | null, extra: object = {}) => ({
+    kind: "RECT_HOLE",
+    face: "FRONT",
+    x: 1000,
+    y: 1000,
+    componentId,
+    ...extra,
+  });
+  const create = (partNumber: string, input: object, active = true) =>
     db.component.create({
-      data: { manufacturer: "Acme", partNumber, height: 300, width: 300, depth: 400, ...extra },
+      data: {
+        ...componentColumns(
+          ComponentInput.parse({
+            kind: "THROUGH_HOLE",
+            manufacturer: "Acme",
+            partNumber,
+            ...input,
+          }),
+        ),
+        active,
+      },
     });
+  // A 22 mm pushbutton + 0.5 mm clearance with a 30 mm bezel; a 100 × 80 mm HMI + 1 mm.
+  const pushbutton = (partNumber = "PB-1", active = true) =>
+    create(
+      partNumber,
+      { width: 220, attributes: { shape: "ROUND", clearance: 5, flange: { width: 300 } } },
+      active,
+    );
+  const hmi = () =>
+    create("HMI-1", { width: 1000, height: 800, attributes: { shape: "RECT", clearance: 10 } });
+  const parse = (res: { json: () => unknown }) => Opening.parse(res.json());
 
-  it("is saved and shown on the opening", async () => {
+  it("give a round hole its cut and flange, with no size of its own", async () => {
     const c = await newCabinet();
-    const button = await part("PB-1");
+    const button = await pushbutton();
 
-    const res = await add(c.id, hole(button.id));
+    const res = await add(c.id, roundHole(button.id, { diameter: 999 }));
 
     expect(res.statusCode, res.body).toBe(201);
-    expect(Opening.parse(res.json()).component).toMatchObject({
-      id: button.id,
-      partNumber: "PB-1",
+    expect(parse(res)).toMatchObject({
+      diameter: null,
+      component: { id: button.id, partNumber: "PB-1" },
+      throughHole: {
+        shape: "ROUND",
+        cut: { width: 225, height: 225 },
+        flange: { width: 300, height: 300 },
+      },
     });
   });
 
-  it("must be active and fit in a hole", async () => {
+  it("go in rectangular holes too", async () => {
     const c = await newCabinet();
-    const old = await part("PB-OLD", { active: false });
-    const rail = await builtInRail();
+    const panel = await hmi();
 
-    expect((await add(c.id, hole(old.id))).statusCode).toBe(400);
-    expect((await add(c.id, hole(rail.id))).statusCode).toBe(400);
+    const opening = parse(await add(c.id, rectHole(panel.id)));
+
+    expect(opening).toMatchObject({ width: null, height: null, componentId: panel.id });
+    expect(opening.throughHole).toEqual({
+      shape: "RECT",
+      cut: { width: 1010, height: 810 },
+      flange: null,
+    });
   });
 
-  it("stays when deactivated later, and goes when the hole changes kind", async () => {
+  it("must be active, through-hole, and of the hole's shape", async () => {
     const c = await newCabinet();
-    const button = await part("PB-1");
-    const opening = Opening.parse((await add(c.id, hole(button.id))).json());
+    const old = await pushbutton("PB-OLD", false);
+    const standard = await db.component.create({
+      data: { manufacturer: "Acme", partNumber: "S-1", height: 300, width: 300, depth: 400 },
+    });
+    const panel = await hmi();
+    const message = async (body: object) => {
+      const res = await add(c.id, body);
+      expect(res.statusCode).toBe(400);
+      return ApiErrorBody.parse(res.json()).message;
+    };
+
+    expect(await message(roundHole(old.id))).toMatch(/no longer active/);
+    expect(await message(roundHole((await builtInRail()).id, { diameter: 225 }))).toMatch(
+      /Only through-hole/,
+    );
+    expect(await message(roundHole(standard.id, { diameter: 225 }))).toMatch(/Only through-hole/);
+    expect(await message(roundHole(panel.id))).toBe(
+      "HMI-1 is rectangular, so it doesn't fit a round hole",
+    );
+  });
+
+  it("are needed when a hole has no size of its own", async () => {
+    const c = await newCabinet();
+    expect((await add(c.id, roundHole(null))).statusCode).toBe(400);
+    expect((await add(c.id, rectHole(null, { width: 100 }))).statusCode).toBe(400);
+  });
+
+  it("follow catalog edits, stay when deactivated, and go when the hole changes kind", async () => {
+    const c = await newCabinet();
+    const button = await pushbutton();
+    const opening = parse(await add(c.id, roundHole(button.id)));
+    await db.component.update({ where: { id: button.id }, data: { width: 300, height: 300 } });
+    expect((await detail(c.id)).openings[0]?.throughHole?.cut).toEqual({ width: 305, height: 305 });
+
     await db.component.update({ where: { id: button.id }, data: { active: false } });
     const url = `${cabinetUrl(c.id)}/openings/${opening.id}`;
+    const kept = await call(designer, "PUT", url, roundHole(button.id, { x: 600 }));
+    expect(parse(kept).componentId).toBe(button.id);
 
-    const kept = await call(designer, "PUT", url, { ...hole(button.id), diameter: 300 });
-    expect(Opening.parse(kept.json()).componentId).toBe(button.id);
-
-    const rect = await call(designer, "PUT", url, {
-      kind: "RECT_HOLE",
+    const window = await call(designer, "PUT", url, {
+      kind: "WINDOW",
       face: "FRONT",
       x: 0,
       y: 0,
       width: 100,
       height: 100,
     });
-    expect(Opening.parse(rect.json()).componentId).toBeNull();
+    expect(parse(window)).toMatchObject({ componentId: null, throughHole: null });
+  });
+
+  it("don't push out a Standard part a round hole held before", async () => {
+    const c = await newCabinet();
+    const standard = await db.component.create({
+      data: { manufacturer: "Acme", partNumber: "S-1", height: 300, width: 300, depth: 400 },
+    });
+    const old = await db.cabinetOpening.create({
+      data: {
+        cabinetId: c.id,
+        kind: "ROUND_HOLE",
+        face: "FRONT",
+        x: 500,
+        y: 500,
+        diameter: 225,
+        componentId: standard.id,
+      },
+    });
+    const url = `${cabinetUrl(c.id)}/openings/${old.id}`;
+
+    const kept = await call(designer, "PUT", url, roundHole(standard.id, { diameter: 228 }));
+    expect(parse(kept)).toMatchObject({
+      diameter: 228,
+      componentId: standard.id,
+      throughHole: null,
+    });
+    const noSize = await call(designer, "PUT", url, roundHole(standard.id));
+    expect(ApiErrorBody.parse(noSize.json()).message).toBe("Type the hole's diameter");
+  });
+
+  it("keep their shape while mounted in a hole", async () => {
+    const c = await newCabinet();
+    const button = await pushbutton();
+    await add(c.id, roundHole(button.id));
+    const square = ComponentInput.parse({
+      kind: "THROUGH_HOLE",
+      manufacturer: "Acme",
+      partNumber: "PB-1",
+      width: 220,
+      height: 220,
+      attributes: { shape: "RECT" },
+    });
+
+    await expect(updateComponent(db, button.id, square)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("are frozen with their gland neighbours when the revision is released", async () => {
+    const c = await newCabinet();
+    const button = await pushbutton();
+    const gland = await db.cableGland.create({ data: { size: "M20", holeDiameter: 205 } });
+    await add(c.id, roundHole(button.id));
+    await add(c.id, { kind: "CABLE_GLAND", face: "BOTTOM", x: 500, y: 500, glandId: gland.id });
+    const user = await db.user.findUniqueOrThrow({ where: { username: "designer" } });
+    const revision = await db.machineRevision.findFirstOrThrow();
+    await release(db, revision.machineId, 1, user.id, "issued");
+
+    await db.component.update({ where: { id: button.id }, data: { width: 300, height: 300 } });
+    await db.cableGland.update({ where: { id: gland.id }, data: { holeDiameter: 255 } });
+
+    const openings = (await detail(c.id)).openings;
+    expect(openings.find((o) => o.componentId)?.throughHole?.cut).toEqual({
+      width: 225,
+      height: 225,
+    });
+    expect(openings.find((o) => o.glandId)?.gland?.holeDiameter).toBe(205);
   });
 });

@@ -1,3 +1,4 @@
+import type { ThroughHoleSize } from "./schemas/component.js";
 import type { Face } from "./schemas/enums.js";
 
 // Cabinet-face geometry (guidelines/units-and-coordinates.md). Every face has its own 2D system:
@@ -67,11 +68,8 @@ export type OpeningShape =
   | { round: true; x: number; y: number; diameter: number };
 type RectShape = Extract<OpeningShape, { round: false }>;
 
-/**
- * The shape an opening cuts. Glands cut a round hole of the gland's hole diameter.
- * Returns null when the size isn't known (e.g. a gland whose data is missing).
- */
-export function openingShape(o: {
+/** What the face geometry reads from an opening. */
+export interface OpeningGeometry {
   x: number;
   y: number;
   width: number | null;
@@ -79,14 +77,51 @@ export function openingShape(o: {
   diameter: number | null;
   cornerRadius?: number | null;
   gland?: { holeDiameter: number } | null;
-}): OpeningShape | null {
+  /** A through-hole part in the hole: the hole has no size of its own and takes the part's cut. */
+  throughHole?: ThroughHoleSize | null;
+}
+
+/**
+ * The shape an opening cuts. Glands cut a round hole of the gland's hole diameter; a hole with a
+ * through-hole part, the part's cut (body + clearance). Returns null when the size isn't known
+ * (e.g. a gland whose data is missing).
+ */
+export function openingShape(o: OpeningGeometry): OpeningShape | null {
   if (o.width !== null && o.height !== null) {
     const rect = { round: false as const, x: o.x, y: o.y, width: o.width, height: o.height };
     return o.cornerRadius ? { ...rect, radius: o.cornerRadius } : rect;
   }
+  const part = o.throughHole;
+  if (part) {
+    return part.shape === "ROUND"
+      ? { round: true, x: o.x, y: o.y, diameter: part.cut.width }
+      : { round: false, x: o.x, y: o.y, ...part.cut };
+  }
   const diameter = o.diameter ?? o.gland?.holeDiameter ?? null;
   return diameter === null ? null : { round: true, x: o.x, y: o.y, diameter };
 }
+
+/**
+ * The flange of the through-hole part in an opening, on the outside of the face and centred on
+ * the hole; null when there's none. A rectangular hole is placed by its top-left corner, so the
+ * flange's corner is offset by half the difference in size.
+ */
+export function flangeShape(o: OpeningGeometry): OpeningShape | null {
+  const part = o.throughHole;
+  if (!part?.flange || o.width !== null || o.diameter !== null) return null;
+  const { width, height } = part.flange;
+  if (part.shape === "ROUND") return { round: true, x: o.x, y: o.y, diameter: width };
+  return {
+    round: false,
+    x: o.x + (part.cut.width - width) / 2,
+    y: o.y + (part.cut.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+/** The face area an opening takes: its flange when it has one, otherwise the hole it cuts. */
+export const openingFootprint = (o: OpeningGeometry) => flangeShape(o) ?? openingShape(o);
 
 /** The bounding box of an opening: left, top, right, bottom. */
 export function shapeBounds(s: OpeningShape) {
@@ -227,49 +262,58 @@ export function crossesDoors(shape: OpeningShape, cabinet: { width: number; door
   return b.left < middle && b.right > middle;
 }
 
+/** An opening's cut and the face area it takes (its flange, when it has one). */
+interface Placed {
+  kind?: string;
+  cut: OpeningShape;
+  footprint: OpeningShape;
+}
+
 /**
- * Whether two openings on the same face clash. A hole and a bottom plate only clash when the
- * hole crosses the plate's edge: one wholly on the plate or wholly off it is fine (owner,
- * 2026-11-20), since holes may be cut in the plate or beside it.
+ * Whether two openings on the same face clash: their footprints overlap, so a flange covering
+ * another hole or flange counts. A hole and a bottom plate only clash when the hole's cut crosses
+ * the plate's edge: one wholly on the plate or wholly off it is fine (owner, 2026-11-20), since
+ * holes may be cut in the plate or beside it.
  */
-function clash(
-  a: { kind?: string; shape: OpeningShape },
-  b: { kind?: string; shape: OpeningShape },
-): boolean {
-  if (!shapesOverlap(a.shape, b.shape)) return false;
-  const aPlate = a.kind === "BOTTOM_PLATE" && !a.shape.round;
-  const bPlate = b.kind === "BOTTOM_PLATE" && !b.shape.round;
-  if (aPlate === bPlate) return true;
-  const [plate, hole] = aPlate ? [a.shape, b.shape] : [b.shape, a.shape];
+function clash(a: Placed, b: Placed): boolean {
+  const aPlate = a.kind === "BOTTOM_PLATE" && !a.cut.round;
+  const bPlate = b.kind === "BOTTOM_PLATE" && !b.cut.round;
+  if (aPlate === bPlate) return shapesOverlap(a.footprint, b.footprint);
+  if (!shapesOverlap(a.cut, b.cut)) return false;
+  const [plate, hole] = aPlate ? [a.cut, b.cut] : [b.cut, a.cut];
   return plate.round || !shapeWithin(hole, plate);
 }
 
 /**
  * Warnings per opening id: outside its face, overlapping another opening on the same face
  * (for a bottom plate: a hole crossing its edge), or (2-door cabinets) across the middle of
- * FRONT where the doors meet.
+ * FRONT where the doors meet. A through-hole part's flange counts as part of its opening.
  */
 export function openingWarnings<
-  O extends { id: number; face: Face; kind?: string } & Parameters<typeof openingShape>[0],
+  O extends { id: number; face: Face; kind?: string } & OpeningGeometry,
 >(cabinet: { width: number; height: number; depth: number; doors?: number }, openings: O[]) {
-  const shapes = openings.map((o) => ({ o, shape: openingShape(o) }));
+  const shapes = openings.map((o) => {
+    const cut = openingShape(o);
+    return { o, placed: cut && { kind: o.kind, cut, footprint: openingFootprint(o) ?? cut } };
+  });
   const result = new Map<number, OpeningWarnings>();
-  for (const { o, shape } of shapes) {
-    const overlaps = shape
+  for (const { o, placed } of shapes) {
+    const overlaps = placed
       ? shapes
           .filter(
             (other) =>
               other.o.id !== o.id &&
               other.o.face === o.face &&
-              other.shape !== null &&
-              clash({ kind: o.kind, shape }, { kind: other.o.kind, shape: other.shape }),
+              other.placed !== null &&
+              clash(placed, other.placed),
           )
           .map((other) => other.o.id)
       : [];
+    const footprint = placed?.footprint;
     result.set(o.id, {
-      outside: shape !== null && !fitsOnFace(shape, faceSize(cabinet, o.face)),
+      outside: !!footprint && !fitsOnFace(footprint, faceSize(cabinet, o.face)),
       overlaps,
-      acrossDoors: shape !== null && o.face === "FRONT" && crossesDoors(shape, cabinet),
+      acrossDoors: !!footprint && o.face === "FRONT" && crossesDoors(footprint, cabinet),
     });
   }
   return result;

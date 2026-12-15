@@ -7,6 +7,14 @@ import { ComponentKind } from "./enums.js";
 
 /** DIN rail is always 35 mm wide. */
 export const RAIL_WIDTH = 350;
+
+/**
+ * Rail edge offset that centres a part (or a relay's base) of this height on the rail; null when
+ * the part is shorter than the rail, as the offset can't be negative.
+ */
+export function centredRailEdgeOffset(height: number): number | null {
+  return height >= RAIL_WIDTH ? Math.round((height - RAIL_WIDTH) / 2) : null;
+}
 /** Rails and wire ducts come 2000 mm long and are cut to fit. */
 export const DEFAULT_STOCK_LENGTH = 20000;
 /**
@@ -131,6 +139,56 @@ export function relayOnBase(part: { kind: ComponentKind; attributes: unknown }) 
   return { ...a.data, base: a.data.base, outline: relayOutline(a.data.relay, a.data.base) };
 }
 
+// ── Through-hole parts ──
+// Parts that mount in a hole in a cabinet face, never on the platen (pushbuttons, pilot lights,
+// connectors, HMIs, fans; owner, 2026-12-14). The body goes through a round or rectangular hole
+// cut at its size + the clearance; an optional flange (an HMI's front frame) sits outside on the
+// face, centred on the hole. A hole that holds one takes its size from the catalog.
+
+export const HoleShape = z.enum(["ROUND", "RECT"]);
+export type HoleShape = z.infer<typeof HoleShape>;
+
+/** What a through-hole row keeps in `attributes`. Round parts: width = height = diameter. */
+export const ThroughHoleAttributes = z.strictObject({
+  shape: HoleShape,
+  /** Added to each dimension of the body: the hole is cut at body + clearance. */
+  clearance: NonNegativeUnits,
+  /** Outside the cabinet, centred on the hole; null when the part has none. */
+  flange: z.strictObject({ width: PositiveUnits, height: PositiveUnits }).nullable(),
+});
+export type ThroughHoleAttributes = z.infer<typeof ThroughHoleAttributes>;
+
+const Size2D = z.object({ width: PositiveUnits, height: PositiveUnits });
+
+/** A through-hole part's hole and flange (unrotated, width along x). */
+export const ThroughHoleSize = z.object({
+  shape: HoleShape,
+  /** The hole to cut: body + clearance. Round: width = height = diameter. */
+  cut: Size2D,
+  flange: Size2D.nullable(),
+});
+export type ThroughHoleSize = z.infer<typeof ThroughHoleSize>;
+
+/** The hole and flange of a through-hole part (live or from a snapshot); null for other kinds. */
+export function throughHoleOf(part: {
+  kind: ComponentKind;
+  width: number;
+  height: number;
+  attributes: unknown;
+}): ThroughHoleSize | null {
+  if (part.kind !== "THROUGH_HOLE") return null;
+  const a = ThroughHoleAttributes.safeParse(part.attributes);
+  if (!a.success) return null;
+  return {
+    shape: a.data.shape,
+    cut: { width: part.width + a.data.clearance, height: part.height + a.data.clearance },
+    flange: a.data.flange,
+  };
+}
+
+/** Kinds that never go on the platen: through-hole parts mount in cabinet faces only. */
+export const canPlaceOnPlaten = (kind: ComponentKind) => kind !== "THROUGH_HOLE";
+
 const identity = {
   typeId: Id.nullable().default(null),
   manufacturer: Text(100),
@@ -197,6 +255,17 @@ const SafetyInput = z
     attributes: StandardAttributes.default({}),
   })
   .refine(railOffsetOnlyWhenRailMounted, railOffsetError);
+/** Safety controllers (PNOZmulti, Flexi Soft…): the same fields as STANDARD, own colour. */
+const SafetyControllerInput = z
+  .object({
+    kind: z.literal("SAFETY_CONTROLLER"),
+    ...identity,
+    ...electrical,
+    ...box,
+    ...mounting,
+    attributes: StandardAttributes.default({}),
+  })
+  .refine(railOffsetOnlyWhenRailMounted, railOffsetError);
 const FuseInput = z
   .object({
     kind: z.literal("FUSE"),
@@ -252,6 +321,50 @@ const GutterInput = z.object({
   depth: NonNegativeUnits.default(0),
   attributes: GutterAttributes.default({ stockLength: DEFAULT_STOCK_LENGTH }),
 });
+/**
+ * Through-hole parts. Round: `width` is the body diameter and `height` is left out. The flange
+ * may not be smaller than the hole it sits around.
+ */
+const ThroughHoleInput = z
+  .object({
+    kind: z.literal("THROUGH_HOLE"),
+    ...identity,
+    ...electrical,
+    width: PositiveUnits,
+    height: PositiveUnits.nullable().default(null),
+    /** Behind the panel. 0 = not given. */
+    depth: NonNegativeUnits.default(0),
+    attributes: z.strictObject({
+      shape: HoleShape,
+      clearance: NonNegativeUnits.default(0),
+      flange: z
+        .strictObject({ width: PositiveUnits, height: PositiveUnits.nullable().default(null) })
+        .nullable()
+        .default(null),
+    }),
+  })
+  .refine((c) => c.attributes.shape === "ROUND" || c.height !== null, {
+    message: "Required",
+    path: ["height"],
+  })
+  .refine(
+    (c) =>
+      c.attributes.shape === "ROUND" ||
+      c.attributes.flange === null ||
+      c.attributes.flange.height !== null,
+    { message: "Required", path: ["attributes", "flange", "height"] },
+  )
+  .refine(
+    (c) => {
+      const f = c.attributes.flange;
+      if (f === null) return true;
+      const round = c.attributes.shape === "ROUND";
+      const clear = c.attributes.clearance;
+      return f.width >= c.width + clear && (round || (f.height ?? 0) >= (c.height ?? 0) + clear);
+    },
+    { message: "Smaller than the hole it sits around", path: ["attributes", "flange", "width"] },
+  );
+
 /** Only for editing the built-in rail (BUILT_IN_RAIL): everything else about it is fixed. */
 const RailInput = z.object({
   kind: z.literal("RAIL"),
@@ -264,8 +377,10 @@ const RailInput = z.object({
 export const ComponentInput = z.discriminatedUnion("kind", [
   StandardInput,
   SafetyInput,
+  SafetyControllerInput,
   FuseInput,
   RelayInput,
+  ThroughHoleInput,
   TerminalBlockInput,
   GroundTerminalInput,
   GutterInput,
@@ -312,6 +427,7 @@ export function componentColumns(input: ComponentInput) {
   switch (input.kind) {
     case "STANDARD":
     case "SAFETY":
+    case "SAFETY_CONTROLLER":
     case "FUSE":
       return {
         ...base,
@@ -363,6 +479,30 @@ export function componentColumns(input: ComponentInput) {
         attributes,
       };
     }
+    case "THROUGH_HOLE": {
+      const { shape, clearance, flange } = input.attributes;
+      const round = shape === "ROUND";
+      const attributes: ThroughHoleAttributes = {
+        shape,
+        clearance,
+        flange:
+          flange === null
+            ? null
+            : {
+                width: flange.width,
+                height: round ? flange.width : (flange.height ?? flange.width),
+              },
+      };
+      return {
+        ...base,
+        inputVoltage: input.inputVoltage,
+        phases: input.phases,
+        width: input.width,
+        height: round ? input.width : (input.height ?? input.width),
+        depth: input.depth,
+        attributes,
+      };
+    }
     case "TERMINAL_BLOCK":
     case "GROUND_TERMINAL":
       return {
@@ -403,7 +543,7 @@ export interface ComponentRow {
 /**
  * The input that gives a catalog row: the inverse of `componentColumns`, so that
  * `componentColumns(ComponentInput.parse(componentInputOf(row)))` gives the row's columns back.
- * Used by the catalog export. Throws if a relay's attributes don't match RelayAttributes.
+ * Used by the catalog export. Throws if a relay's or through-hole part's attributes don't match.
  */
 export function componentInputOf(row: ComponentRow): ComponentInput {
   const identity = {
@@ -424,6 +564,7 @@ export function componentInputOf(row: ComponentRow): ComponentInput {
   switch (row.kind) {
     case "STANDARD":
     case "SAFETY":
+    case "SAFETY_CONTROLLER":
     case "FUSE": {
       const fields = {
         ...identity,
@@ -436,6 +577,7 @@ export function componentInputOf(row: ComponentRow): ComponentInput {
         attributes,
       };
       if (row.kind === "FUSE") return { kind: "FUSE", ...fields };
+      if (row.kind === "SAFETY_CONTROLLER") return { kind: "SAFETY_CONTROLLER", ...fields };
       return row.kind === "SAFETY"
         ? { kind: "SAFETY", ...fields }
         : { kind: "STANDARD", ...fields };
@@ -452,6 +594,26 @@ export function componentInputOf(row: ComponentRow): ComponentInput {
         railEdgeOffset: onBase ? a.baseRailEdgeOffset : row.railEdgeOffset,
         snappable: row.snappable,
         attributes: { baseMount: onBase, base: a.base, mountedDepth: a.mountedDepth },
+      };
+    }
+    case "THROUGH_HOLE": {
+      const a = ThroughHoleAttributes.parse(row.attributes);
+      const round = a.shape === "ROUND";
+      return {
+        kind: "THROUGH_HOLE",
+        ...identity,
+        ...electrical,
+        width: row.width,
+        height: round ? null : row.height,
+        depth: row.depth,
+        attributes: {
+          shape: a.shape,
+          clearance: a.clearance,
+          flange:
+            a.flange === null
+              ? null
+              : { width: a.flange.width, height: round ? null : a.flange.height },
+        },
       };
     }
     case "TERMINAL_BLOCK":
@@ -530,10 +692,21 @@ export const ComponentRef = Component.pick({
 });
 export type ComponentRef = z.infer<typeof ComponentRef>;
 
-/** Kinds that can be mounted in a round hole on a cabinet face (pushbuttons, pilot lights…). */
-export const HOLE_MOUNT_KINDS = ["STANDARD", "SAFETY", "FUSE"] as const satisfies ComponentKind[];
-export const canMountInHole = (kind: ComponentKind) =>
-  (HOLE_MOUNT_KINDS as readonly ComponentKind[]).includes(kind);
+/** The part shape each kind of hole takes. */
+export const HOLE_SHAPE_OF = { ROUND_HOLE: "ROUND", RECT_HOLE: "RECT" } as const satisfies Record<
+  string,
+  HoleShape
+>;
+export type HoleKind = keyof typeof HOLE_SHAPE_OF;
+
+/**
+ * Whether a part can be newly mounted in a hole: only through-hole parts of the hole's shape
+ * (owner, 2026-12-14). Holes that held a Standard, Safety or Fuse part before keep it.
+ */
+export const fitsHole = (
+  part: { kind: ComponentKind; width: number; height: number; attributes: unknown },
+  hole: HoleKind,
+) => throughHoleOf(part)?.shape === HOLE_SHAPE_OF[hole];
 
 /** Levels of a terminal (ground terminals: always 1; other kinds: 0). */
 export function terminalLevels(c: { kind: ComponentKind; attributes: unknown }): number {

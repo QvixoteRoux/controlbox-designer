@@ -1,11 +1,13 @@
 import {
   faceNeighbours,
   faceSize,
+  flangeShape,
   hasOpeningWarning,
   openingShape,
   shapeBounds,
   toMm,
   type Face,
+  type OpeningShape,
   type HingeSide,
   type Opening,
   type OpeningWarnings,
@@ -23,6 +25,14 @@ interface Props {
   warnings: Map<number, OpeningWarnings>;
   selectedId: number | null;
   onSelect: (id: number) => void;
+}
+
+/** Konva props for an outline's look. */
+interface Look {
+  stroke: string;
+  strokeWidth: number;
+  fill: string;
+  dash: number[] | undefined;
 }
 
 /** Bottom plates under everything else, so the holes on them stay clickable. */
@@ -59,6 +69,20 @@ export function FaceView({ cabinet, face, openings, warnings, selectedId, onSele
   const top = PAD;
   const px = (x: number) => left + x * scale;
   const py = (y: number) => top + y * scale;
+  /** A hole or flange outline, at least 2 px so it stays visible and clickable. */
+  const outline = (s: OpeningShape, look: Look) =>
+    s.round ? (
+      <Circle x={px(s.x)} y={py(s.y)} radius={Math.max((s.diameter / 2) * scale, 2)} {...look} />
+    ) : (
+      <Rect
+        x={px(s.x)}
+        y={py(s.y)}
+        width={Math.max(s.width * scale, 2)}
+        height={Math.max(s.height * scale, 2)}
+        cornerRadius={(s.radius ?? 0) * scale}
+        {...look}
+      />
+    );
 
   const colors = {
     face: dark ? theme.colors.dark[5] : theme.colors.gray[1],
@@ -179,8 +203,12 @@ export function FaceView({ cabinet, face, openings, warnings, selectedId, onSele
                 // A removable plate: dashed, like a cover.
                 dash: plate ? [8, 4] : undefined,
               };
-              const caption = o.label ?? (o.kind === "CABLE_GLAND" ? o.gland?.size : undefined);
-              const b = shapeBounds(shape);
+              const caption =
+                o.label ?? (o.kind === "CABLE_GLAND" ? o.gland?.size : o.component?.partNumber);
+              // A through-hole part's flange sits outside on the face: a dashed outline round the
+              // hole. The caption goes under whichever is bigger.
+              const flange = flangeShape(o);
+              const b = shapeBounds(flange ?? shape);
               const centreX = px((b.left + b.right) / 2);
               const bottomEdge = py(b.bottom);
 
@@ -198,23 +226,14 @@ export function FaceView({ cabinet, face, openings, warnings, selectedId, onSele
                     if (stage) stage.container().style.cursor = "default";
                   }}
                 >
-                  {shape.round ? (
-                    <Circle
-                      x={px(shape.x)}
-                      y={py(shape.y)}
-                      radius={Math.max((shape.diameter / 2) * scale, 2)}
-                      {...common}
-                    />
-                  ) : (
-                    <Rect
-                      x={px(shape.x)}
-                      y={py(shape.y)}
-                      width={Math.max(shape.width * scale, 2)}
-                      height={Math.max(shape.height * scale, 2)}
-                      cornerRadius={(shape.radius ?? 0) * scale}
-                      {...common}
-                    />
-                  )}
+                  {flange &&
+                    outline(flange, {
+                      stroke,
+                      strokeWidth: 1.5,
+                      dash: [6, 3],
+                      fill: warn ? `${colors.warn}14` : `${base}14`,
+                    })}
+                  {outline(shape, common)}
                   {caption && (
                     <Text
                       x={centreX - 60}

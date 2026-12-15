@@ -37,8 +37,10 @@ Decisions that shape the product, grouped by area. The rules they led to are in 
 - `stackable` renamed to **snappable** (butts up side by side on a rail), on by default. "Stackable" is kept for parts mounted on top of each other as a tower (2026-11-18).
 - New kind **Safety**, listed right after Standard, drawn in yellow, can mount in round holes (2026-11-18).
 - **Expandable** parts (Standard, Safety, Fuse) can be placed as a row of identical modules, like terminal strips (2026-11-18).
+- New kind **Safety controller**, listed right after Safety, drawn in grape, Standard fields, can be expandable, not for round holes (2026-12-14).
 - Component types get an optional fill colour: **outline by kind, fill by type** (2026-11-18).
 - New kind **Relay**: the base (socket) is typed in the same catalog entry, with its own part number and size, plus the mounted depth (2026-11-18).
+- New kind **Through-hole**, listed after Relay: round or rectangular parts mounted in cabinet face holes, never on the platen. Body size + **clearance** (total added to each dimension) = the cut; optional **flange** centred on the hole. Only through-hole parts go in holes from now on; holes that already hold a Standard / Safety / Fuse part keep it. The hole size comes live from the catalog and is frozen on release (2026-12-14).
 
 ## Platen editor
 

@@ -77,6 +77,8 @@ export const PlacedPart = z.object({
   /** Fill colour from the part's component type ("#rrggbb"), or null for the kind default. */
   fillColor: z.string().nullable(),
   attributes: z.record(z.string(), z.json()),
+  /** Picture key (`GET /api/images/<key>`); a released placement keeps the one it was released with. */
+  imagePath: z.string().nullable(),
   /** false when the catalog row was deactivated after it was placed. */
   active: z.boolean(),
 });

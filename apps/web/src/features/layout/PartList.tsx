@@ -1,4 +1,4 @@
-import { ComponentKind, type ComponentListItem } from "@cabinet-planner/shared";
+import { canPlaceOnPlaten, ComponentKind, type ComponentListItem } from "@cabinet-planner/shared";
 import {
   ActionIcon,
   Badge,
@@ -65,9 +65,11 @@ export function PartList({ components, editable, onAdd }: Props) {
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
+  // Through-hole parts mount in cabinet faces, so they aren't offered here.
   const shown = components.filter(
     (c) =>
       c.active &&
+      canPlaceOnPlaten(c.kind) &&
       words.every((w) =>
         [c.manufacturer, c.partNumber, c.code, c.description, c.type]
           .filter(Boolean)

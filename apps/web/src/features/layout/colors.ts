@@ -7,8 +7,11 @@ export function kindColors(theme: MantineTheme, dark: boolean) {
   const by: Record<ComponentKind, string> = {
     STANDARD: c.blue[dark ? 4 : 6],
     SAFETY: c.yellow[dark ? 4 : 7],
+    SAFETY_CONTROLLER: c.grape[dark ? 4 : 6],
     FUSE: c.orange[dark ? 4 : 6],
     RELAY: c.violet[dark ? 4 : 6],
+    /** Never on the platen; the colour of their holes and flanges on cabinet faces. */
+    THROUGH_HOLE: c.cyan[dark ? 4 : 7],
     TERMINAL_BLOCK: c.gray[dark ? 4 : 6],
     GROUND_TERMINAL: c.green[dark ? 5 : 7],
     GUTTER: c.gray[dark ? 6 : 5],

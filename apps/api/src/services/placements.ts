@@ -1,4 +1,5 @@
 import {
+  canPlaceOnPlaten,
   DEFAULT_TERMINAL_COLOR,
   hasStripOptions,
   isProfile,
@@ -50,6 +51,7 @@ const livePart = (c: PartRow): PlacedPart => ({
   expandable: c.expandable,
   fillColor: c.type?.fillColor ?? null,
   attributes: c.attributes as PlacedPart["attributes"],
+  imagePath: c.imagePath,
   active: c.active,
 });
 
@@ -228,6 +230,12 @@ type CreateFields = Omit<CreatePlacementInput, "railId"> & {
 async function createIn(tx: Tx, platenId: number, input: CreateFields) {
   const component = await tx.component.findUnique({ where: { id: input.componentId } });
   if (!component?.active) throw new HttpError(400, "Unknown or inactive component");
+  if (!canPlaceOnPlaten(component.kind)) {
+    throw new HttpError(
+      400,
+      `${component.partNumber} mounts in a hole in a cabinet face, not on the platen`,
+    );
+  }
   assertLengthFits(component, input.length);
   assertStripFits(component, input);
   if (input.railId !== null) {

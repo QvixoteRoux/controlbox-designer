@@ -31,8 +31,10 @@ export type OpeningKind = z.infer<typeof OpeningKind>;
 export const ComponentKind = z.enum([
   "STANDARD",
   "SAFETY",
+  "SAFETY_CONTROLLER",
   "FUSE",
   "RELAY",
+  "THROUGH_HOLE",
   "TERMINAL_BLOCK",
   "GROUND_TERMINAL",
   "GUTTER",

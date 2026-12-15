@@ -24,6 +24,29 @@ const inputs: Record<string, object> = {
     phases: 3,
   },
   safety: { kind: "SAFETY", ...identity, ...box, expandable: true, active: false },
+  safetyController: {
+    kind: "SAFETY_CONTROLLER",
+    ...identity,
+    ...box,
+    railMount: true,
+    railEdgeOffset: 0,
+    expandable: true,
+  },
+  pushbutton: {
+    kind: "THROUGH_HOLE",
+    ...identity,
+    width: 220,
+    inputVoltage: "24 V DC",
+    attributes: { shape: "ROUND", clearance: 5, flange: { width: 300 } },
+  },
+  hmi: {
+    kind: "THROUGH_HOLE",
+    ...identity,
+    width: 1000,
+    height: 800,
+    depth: 600,
+    attributes: { shape: "RECT", clearance: 10, flange: { width: 1200, height: 1000 } },
+  },
   fuse: { kind: "FUSE", ...identity, ...box, attributes: { amperage: 6.3, poles: 2 } },
   relayOnBase: {
     kind: "RELAY",
@@ -204,6 +227,18 @@ describe("diffCatalog", () => {
       components: [{ ...entry(inputs.standard!), description: "", snappable: undefined }],
     });
     expect(diffCatalog(file, current, noUse).components[0]!.status).toBe("same");
+  });
+
+  it("keeps a through-hole part's shape while it's mounted in a hole", () => {
+    const current = catalog({ components: [entry(inputs.pushbutton!)] });
+    const square = entry({ ...inputs.pushbutton!, height: 220, attributes: { shape: "RECT" } });
+    const inUse = new Set([componentKey({ manufacturer: "Acme", partNumber: "X-1" })]);
+    const file = catalog({ components: [square] });
+    expect(
+      diffCatalog(file, current, { componentsInUse: inUse, images: new Set() }).components[0]!
+        .errors,
+    ).toEqual(["It's mounted in a hole, so its shape can't change"]);
+    expect(diffCatalog(file, current, noUse).components[0]!.status).toBe("changed");
   });
 
   it("refuses rows that can't be imported", () => {

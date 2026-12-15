@@ -104,24 +104,38 @@ ALTER TABLE placements
     AND bridged_levels <@ ARRAY[1, 2, 3, 4]
   );
 
--- Openings: each kind carries the fields it needs. A bottom plate (migration bottom_plate) sits
--- on BOTTOM, with a corner radius of at most half its width and height. kind is compared as
--- text: that migration adds BOTTOM_PLATE and can't use the new value in the same transaction.
+-- Openings: the right size fields per kind. Rewritten in migration through_hole_kind: a round or
+-- rectangular hole has its own size, or none when it holds a part (a through-hole part, whose
+-- cut comes from the catalog; the API checks the kind). Only holes hold parts. Bottom plates
+-- (migration bottom_plate) sit on BOTTOM, with a corner radius of at most half their width and
+-- height. kind is compared as text: a migration that adds an enum value can't use it in the
+-- same transaction.
 ALTER TABLE cabinet_openings
   ADD CONSTRAINT cabinet_openings_shape
   CHECK (
-       (kind::text IN ('WINDOW', 'RECT_HOLE') AND width > 0 AND height > 0 AND diameter IS NULL AND gland_id IS NULL AND corner_radius IS NULL)
-    OR (kind::text = 'ROUND_HOLE'            AND diameter > 0 AND width IS NULL AND height IS NULL AND gland_id IS NULL AND corner_radius IS NULL)
-    OR (kind::text = 'CABLE_GLAND'           AND gland_id IS NOT NULL AND width IS NULL AND height IS NULL AND diameter IS NULL AND corner_radius IS NULL)
-    OR (kind::text = 'BOTTOM_PLATE'          AND face = 'BOTTOM' AND width > 0 AND height > 0 AND diameter IS NULL AND gland_id IS NULL
-                                             AND corner_radius >= 0 AND 2 * corner_radius <= LEAST(width, height))
+       (kind::text = 'WINDOW'       AND width > 0 AND height > 0 AND diameter IS NULL AND gland_id IS NULL AND corner_radius IS NULL AND component_id IS NULL)
+    OR (kind::text = 'RECT_HOLE'    AND ((width > 0 AND height > 0) OR (width IS NULL AND height IS NULL AND component_id IS NOT NULL))
+                                    AND diameter IS NULL AND gland_id IS NULL AND corner_radius IS NULL)
+    OR (kind::text = 'ROUND_HOLE'   AND (diameter > 0 OR (diameter IS NULL AND component_id IS NOT NULL))
+                                    AND width IS NULL AND height IS NULL AND gland_id IS NULL AND corner_radius IS NULL)
+    OR (kind::text = 'CABLE_GLAND'  AND gland_id IS NOT NULL AND width IS NULL AND height IS NULL AND diameter IS NULL AND corner_radius IS NULL
+                                    AND component_id IS NULL)
+    OR (kind::text = 'BOTTOM_PLATE' AND face = 'BOTTOM' AND width > 0 AND height > 0 AND diameter IS NULL AND gland_id IS NULL
+                                    AND corner_radius >= 0 AND 2 * corner_radius <= LEAST(width, height) AND component_id IS NULL)
   );
 
 -- Components: only kinds with the Standard fields can be expandable (placed as a row of
--- identical modules, like a terminal strip). Added in migration expandable_parts.
+-- identical modules, like a terminal strip). Added in migration expandable_parts, widened in
+-- safety_controller_kind. kind is compared as text (see that migration).
 ALTER TABLE components
   ADD CONSTRAINT components_expandable_kind
-  CHECK (NOT expandable OR kind IN ('STANDARD', 'SAFETY', 'FUSE'));
+  CHECK (NOT expandable OR kind::text IN ('STANDARD', 'SAFETY', 'SAFETY_CONTROLLER', 'FUSE'));
+
+-- Components: a through-hole part has a body size and never mounts on a rail. Added in
+-- migration through_hole_kind.
+ALTER TABLE components
+  ADD CONSTRAINT components_through_hole
+  CHECK (kind::text <> 'THROUGH_HOLE' OR (height > 0 AND NOT rail_mount AND rail_edge_offset IS NULL));
 
 -- Component types: the editor fill colour is "#rrggbb" (lower case). Added in migration
 -- component_type_fill_color.

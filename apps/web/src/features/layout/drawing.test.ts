@@ -45,6 +45,7 @@ const part = (
   expandable: false,
   fillColor: null,
   attributes: {},
+  imagePath: null,
   active: true,
   ...extra,
 });
