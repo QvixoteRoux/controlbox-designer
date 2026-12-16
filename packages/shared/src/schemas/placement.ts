@@ -105,6 +105,11 @@ export const Placement = z.object({
   groupLabel: z.string().nullable(),
   /** TERMINAL_BLOCK only: levels bridged across the whole strip. */
   bridgedLevels: z.array(z.number().int()),
+  /**
+   * TERMINAL_BLOCK only: the strip ends with its catalog end plate. Ignored (drawn without one)
+   * when the part has no end plate in the catalog.
+   */
+  endPlate: z.boolean(),
   part: PlacedPart,
 });
 export type Placement = z.infer<typeof Placement>;
@@ -126,6 +131,8 @@ export const CreatePlacementInput = z.object({
   color: TerminalColor.nullable().default(null),
   groupLabel: GroupLabel.default(null),
   bridgedLevels: BridgedLevels.default([]),
+  /** TERMINAL_BLOCK only. Left out: on when the part has an end plate in the catalog. */
+  endPlate: z.boolean().optional(),
 });
 export type CreatePlacementInput = z.infer<typeof CreatePlacementInput>;
 
@@ -147,6 +154,7 @@ const patchFields = {
   color: TerminalColor,
   groupLabel: GroupLabel,
   bridgedLevels: BridgedLevels,
+  endPlate: z.boolean(),
 };
 export const UpdatePlacementInput = z
   .strictObject(patchFields)

@@ -4,9 +4,21 @@ What changed, newest first. The rules behind each change are in [guidelines/](gu
 
 ## 2026-12-16
 
-No migration.
+### Upgrading
+
+One new migration: `terminal_end_plate`. After pulling:
+
+```
+pnpm install
+pnpm --filter api prisma migrate dev
+pnpm --filter @cabinet-planner/shared build
+```
+
+The Docker image applies it on start.
 
 ### Platen editor
+
+- **End plates on terminal strips:** a terminal block in the catalog can have an end plate: its thickness, the side it closes (left or right) and an optional part number. Each placed strip has an **End plate** switch in the properties panel, on for new strips of such a terminal. The plate is drawn as a darker bar at its end and takes rail length, so snapping, butting and the past-the-rail-end warning count it. Switching it keeps the terminals where they are. Strips placed before keep no plate until switched on.
 
 - **Warnings keep the part's colour:** a part with a warning is filled with diagonal stripes of its own colour and black or white, whichever contrasts more, under the red outline. Before, the red tint hid the type's fill colour.
 - **Length handle:** dragging a rail's or gutter's length handle with the middle mouse button no longer changes its length.

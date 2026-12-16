@@ -36,6 +36,7 @@ const placement = (id: number, extra: Partial<Placement>): Placement => ({
   color: null,
   groupLabel: null,
   bridgedLevels: [],
+  endPlate: false,
   part: part("STANDARD", 2),
   ...extra,
 });
@@ -71,6 +72,12 @@ describe("pasteChanges", () => {
       railId: null,
     });
     expect(change).not.toHaveProperty("locked");
+  });
+
+  it("keeps a strip's end plate switch", () => {
+    const strip = placement(6, { x: 4000, y: 4000, count: 8, endPlate: false });
+    const [change] = pasteChanges([strip], [strip], null, options);
+    expect(change).toMatchObject({ op: "create", count: 8, endPlate: false });
   });
 
   it("drops rail parts onto the rail under the pointer, keeping their spacing", () => {

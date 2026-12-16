@@ -104,6 +104,12 @@ ALTER TABLE placements
     AND bridged_levels <@ ARRAY[1, 2, 3, 4]
   );
 
+-- End plates (migration terminal_end_plate) are for terminal block strips only. Only those
+-- have a colour (NULL for every other kind), so a plate needs one; the API checks the kind.
+ALTER TABLE placements
+  ADD CONSTRAINT placements_end_plate
+  CHECK (NOT end_plate OR color IS NOT NULL);
+
 -- Openings: the right size fields per kind. Rewritten in migration through_hole_kind: a round or
 -- rectangular hole has its own size, or none when it holds a part (a through-hole part, whose
 -- cut comes from the catalog; the API checks the kind). Only holes hold parts. Bottom plates

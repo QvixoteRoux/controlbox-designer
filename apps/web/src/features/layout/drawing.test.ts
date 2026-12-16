@@ -64,6 +64,7 @@ const placement = (id: number, extra: Partial<Placement>): Placement => ({
   color: null,
   groupLabel: null,
   bridgedLevels: [],
+  endPlate: false,
   part: part("STANDARD", "K-1"),
   ...extra,
 });

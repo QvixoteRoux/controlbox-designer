@@ -397,6 +397,8 @@ model Placement {
   groupLabel    String?        @map("group_label")
   /// TERMINAL_BLOCK only: levels (1–4) bridged across the whole strip.
   bridgedLevels Int[]          @default([]) @map("bridged_levels")
+  /// TERMINAL_BLOCK only: the strip ends with its catalog end plate (attributes.endPlate).
+  endPlate      Boolean        @default(false) @map("end_plate")
   zIndex        Int            @default(0) @map("z_index")
   /// Catalog data frozen when the revision is released.
   snapshot      Json?

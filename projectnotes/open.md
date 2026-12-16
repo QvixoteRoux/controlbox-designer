@@ -4,7 +4,6 @@ Things to decide, build or check. Move an item to [progress.md](progress.md) (do
 
 ## To decide
 
-- **End plates for terminal strips:** usually one per strip or group, vendor-specific (e.g. Weidmüller WAP 2.5-10, 1.5 mm). Per-strip switch with a thickness in the catalog, or a separate catalog part?
 - **Arrow-key nudges and rows:** dragging moves a part's whole row on a rail; nudging only moves the selection. Should nudges move the row too?
 - **Stacking as a tower:** parts mounted on top of each other aren't modelled. "Stackable" is reserved for it.
 

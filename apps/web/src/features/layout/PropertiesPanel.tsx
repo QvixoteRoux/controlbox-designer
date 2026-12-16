@@ -1,5 +1,6 @@
 import {
   DEFAULT_TERMINAL_COLOR,
+  endPlateOf,
   hasStripOptions,
   hasWarning,
   isProfile,
@@ -19,6 +20,7 @@ import {
   type Placement,
   type Rotation,
   type UpdatePlacementInput,
+  withEndPlate,
 } from "@cabinet-planner/shared";
 import {
   Alert,
@@ -303,6 +305,7 @@ function StripFields({
 }) {
   const color = p.color ?? DEFAULT_TERMINAL_COLOR;
   const terminal = isTerminalKind(p.part.kind);
+  const plate = endPlateOf(p.part);
   return (
     <Stack gap="xs">
       <Divider label={terminal ? "Terminal strip" : "Row of modules"} labelPosition="left" />
@@ -315,6 +318,25 @@ function StripFields({
       <Text size="xs" c="dimmed" mt={-6}>
         {formatMm(lengthAlongRail(p))} along the rail. It grows from its start end.
       </Text>
+      {plate && (
+        <Switch
+          size="xs"
+          label="End plate"
+          description={[
+            `${formatMm(plate.thickness)}, ${plate.side === "LEFT" ? "left (start)" : "right (far)"} end`,
+            plate.partNumber,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          checked={p.endPlate}
+          disabled={disabled}
+          // The terminals stay where they are; a plate on the start end moves the strip's corner.
+          onChange={(e) => {
+            const on = e.currentTarget.checked;
+            onChange({ endPlate: on, ...withEndPlate(p, on) });
+          }}
+        />
+      )}
       {hasStripOptions(p.part.kind) && (
         <>
           <TextField

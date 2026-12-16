@@ -72,7 +72,7 @@ function snapToRail(
 
   for (const rail of rest.filter((o) => o.part.kind === "RAIL")) {
     const frame = railFrame(rail);
-    const size = rotatedSize(moving.part, null, rail.rotation, moving.count);
+    const size = rotatedSize(moving.part, null, rail.rotation, moving);
     const lead = (frame.vertical ? centre.y : centre.x) - len / 2 - frame.start;
     if (lead + len < -tolerance || lead > frame.length + tolerance) continue; // past the ends
 
@@ -121,7 +121,7 @@ function align(
   rest: PlacedGeometry[],
   { tolerance, grid, platen }: SnapOptions,
 ): SnapResult {
-  const size = rotatedSize(moving.part, moving.length, moving.rotation, moving.count);
+  const size = rotatedSize(moving.part, moving.length, moving.rotation, moving);
   const boxes = rest.map(placementBox);
 
   const axis = (start: number, extent: number, targets: number[], axisName: "x" | "y") => {
@@ -160,7 +160,7 @@ function align(
 
 /** Moving without snapping (Alt held): exactly where the pointer puts it, off any rail. */
 export function freeMove(moving: PlacedGeometry, centre: { x: number; y: number }): SnapResult {
-  const size = rotatedSize(moving.part, moving.length, moving.rotation, moving.count);
+  const size = rotatedSize(moving.part, moving.length, moving.rotation, moving);
   return {
     x: Math.round(centre.x - size.width / 2),
     y: Math.round(centre.y - size.height / 2),

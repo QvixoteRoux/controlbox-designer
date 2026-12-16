@@ -11,6 +11,7 @@ import {
   RAIL_WIDTH,
   stockLength,
   terminalLevels,
+  endPlateOf,
   throughHoleOf,
 } from "./component.js";
 import { ComponentKind } from "./enums.js";
@@ -53,6 +54,51 @@ describe("ComponentInput", () => {
         attributes: { levels },
       }).success;
     expect([0, 1, 2, 3, 4, 5].map(terminal)).toEqual([false, true, true, true, true, false]);
+  });
+
+  it("takes an optional end plate on terminal blocks: thickness, one side, part number", () => {
+    const attributes = (r: { data?: unknown }) => (r.data as { attributes?: unknown }).attributes;
+    const terminal = (endPlate: unknown) =>
+      parse({
+        kind: "TERMINAL_BLOCK",
+        ...identity,
+        ...box,
+        railEdgeOffset: 0,
+        attributes: { levels: 1, endPlate },
+      });
+    const plate = { thickness: 15, side: "LEFT", partNumber: " WAP 2.5-10 " };
+    expect(attributes(terminal(plate))).toEqual({
+      levels: 1,
+      endPlate: { thickness: 15, side: "LEFT", partNumber: "WAP 2.5-10" },
+    });
+    expect(attributes(terminal({ thickness: 15, side: "RIGHT" }))).toMatchObject({
+      endPlate: { partNumber: null },
+    });
+    expect(terminal(null).success).toBe(true);
+    expect(terminal({ ...plate, side: "BOTH" }).success).toBe(false);
+    expect(terminal({ ...plate, thickness: 0 }).success).toBe(false);
+    // Older rows have no end plate key at all.
+    expect(
+      attributes(
+        parse({
+          kind: "TERMINAL_BLOCK",
+          ...identity,
+          ...box,
+          railEdgeOffset: 0,
+          attributes: { levels: 1 },
+        }),
+      ),
+    ).toEqual({ levels: 1, endPlate: null });
+    // Ground terminals don't take one.
+    expect(
+      parse({
+        kind: "GROUND_TERMINAL",
+        ...identity,
+        ...box,
+        railEdgeOffset: 0,
+        attributes: { endPlate: plate },
+      }).success,
+    ).toBe(false);
   });
 
   it("needs a rail offset for terminals", () => {
@@ -318,6 +364,12 @@ describe("componentColumns", () => {
 describe("attribute helpers", () => {
   it("reads terminal levels and stock lengths", () => {
     expect(terminalLevels({ kind: "TERMINAL_BLOCK", attributes: { levels: 3 } })).toBe(3);
+    const endPlate = { thickness: 15, side: "RIGHT", partNumber: null };
+    expect(endPlateOf({ kind: "TERMINAL_BLOCK", attributes: { levels: 1, endPlate } })).toEqual(
+      endPlate,
+    );
+    expect(endPlateOf({ kind: "TERMINAL_BLOCK", attributes: { levels: 1 } })).toBeNull();
+    expect(endPlateOf({ kind: "GROUND_TERMINAL", attributes: { endPlate } })).toBeNull();
     expect(terminalLevels({ kind: "GROUND_TERMINAL", attributes: {} })).toBe(1);
     expect(terminalLevels({ kind: "STANDARD", attributes: {} })).toBe(0);
     expect(stockLength({ kind: "RAIL", attributes: { stockLength: 10000 } })).toBe(10000);

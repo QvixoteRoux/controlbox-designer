@@ -4,6 +4,7 @@ import {
   ComponentInput,
   ComponentKind,
   DEFAULT_STOCK_LENGTH,
+  endPlateOf,
   isBuiltIn,
   MAX_TERMINAL_LEVELS,
   RelayAttributes,
@@ -11,6 +12,7 @@ import {
   terminalLevels,
   ThroughHoleAttributes,
   toMm,
+  type EndPlateSide,
   type HoleShape,
   unitsToInches,
   type ComponentListItem,
@@ -85,6 +87,9 @@ interface Values {
     clearance: Num;
     hasFlange: boolean;
     flange: { width: Num; height: Num };
+    /** Terminal blocks: the end plate that closes one side of a strip. */
+    hasEndPlate: boolean;
+    endPlate: { thickness: Num; side: EndPlateSide; partNumber: string };
   };
 }
 
@@ -197,7 +202,19 @@ function toApi(v: Values) {
         ...box,
         railEdgeOffset: len(v.railEdgeOffset),
         snappable: v.snappable,
-        attributes: v.kind === "TERMINAL_BLOCK" ? { levels: Number(v.attributes.levels) } : {},
+        attributes:
+          v.kind === "TERMINAL_BLOCK"
+            ? {
+                levels: Number(v.attributes.levels),
+                endPlate: v.attributes.hasEndPlate
+                  ? {
+                      thickness: len(v.attributes.endPlate.thickness),
+                      side: v.attributes.endPlate.side,
+                      partNumber: optionalText(v.attributes.endPlate.partNumber),
+                    }
+                  : null,
+              }
+            : {},
       };
     case "GUTTER":
       return {
@@ -227,6 +244,7 @@ function initialValues(c: ComponentListItem | null): Values {
   const relay = c?.kind === "RELAY" ? RelayAttributes.safeParse(c.attributes).data : undefined;
   const hole =
     c?.kind === "THROUGH_HOLE" ? ThroughHoleAttributes.safeParse(c.attributes).data : undefined;
+  const plate = c ? endPlateOf(c) : null;
   const sizes = relay?.relay ?? c;
   return {
     kind: c?.kind ?? "STANDARD",
@@ -264,6 +282,12 @@ function initialValues(c: ComponentListItem | null): Values {
       clearance: hole ? mm(hole.clearance) : 0,
       hasFlange: (hole?.flange ?? null) !== null,
       flange: { width: mm(hole?.flange?.width), height: mm(hole?.flange?.height) },
+      hasEndPlate: plate !== null,
+      endPlate: {
+        thickness: mm(plate?.thickness),
+        side: plate?.side ?? "RIGHT",
+        partNumber: plate?.partNumber ?? "",
+      },
     },
   };
 }
@@ -615,12 +639,46 @@ function ComponentForm({
         )}
 
         {kind === "TERMINAL_BLOCK" && (
-          <Select
-            label="Levels"
-            data={Array.from({ length: MAX_TERMINAL_LEVELS }, (_, i) => String(i + 1))}
-            allowDeselect={false}
-            {...form.getInputProps("attributes.levels")}
-          />
+          <Stack gap="xs">
+            <Select
+              label="Levels"
+              data={Array.from({ length: MAX_TERMINAL_LEVELS }, (_, i) => String(i + 1))}
+              allowDeselect={false}
+              {...form.getInputProps("attributes.levels")}
+            />
+            <Switch
+              label="End plate"
+              description="Closes one side of each strip; switched on or off per strip on the platen"
+              {...form.getInputProps("attributes.hasEndPlate", { type: "checkbox" })}
+            />
+            {v.attributes.hasEndPlate && (
+              <SimpleGrid cols={3}>
+                <NumberInput
+                  label="Thickness"
+                  {...mmInputProps}
+                  {...form.getInputProps("attributes.endPlate.thickness")}
+                />
+                <Stack gap={4}>
+                  <Text size="sm" fw={500}>
+                    Side
+                  </Text>
+                  <SegmentedControl
+                    size="xs"
+                    data={[
+                      { value: "LEFT", label: "Left" },
+                      { value: "RIGHT", label: "Right" },
+                    ]}
+                    {...form.getInputProps("attributes.endPlate.side")}
+                  />
+                </Stack>
+                <TextInput
+                  label="Part number"
+                  placeholder="Optional"
+                  {...form.getInputProps("attributes.endPlate.partNumber")}
+                />
+              </SimpleGrid>
+            )}
+          </Stack>
         )}
         {kind === "GROUND_TERMINAL" && (
           <Text size="sm" c="dimmed">

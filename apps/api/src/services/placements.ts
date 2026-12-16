@@ -1,6 +1,7 @@
 import {
   canPlaceOnPlaten,
   DEFAULT_TERMINAL_COLOR,
+  endPlateOf,
   hasStripOptions,
   isProfile,
   isStrip,
@@ -75,6 +76,7 @@ function toPlacement(p: Placement & { component: PartRow }) {
     color: p.color,
     groupLabel: p.groupLabel,
     bridgedLevels: p.bridgedLevels,
+    endPlate: p.endPlate,
     part,
   };
 }
@@ -159,6 +161,7 @@ const geometry = (p: Placement & { component: PartRow }): PlacedGeometry => ({
   length: p.length,
   railId: p.railId,
   count: p.count,
+  endPlate: p.endPlate,
   part: livePart(p.component),
 });
 
@@ -186,7 +189,8 @@ async function carryRailParts(
 
 /**
  * Terminal strips: a count only for terminal blocks and ground terminals; colour, group label
- * and bridged levels only for terminal blocks, and only levels the terminal has.
+ * and bridged levels only for terminal blocks, and only levels the terminal has. An end plate
+ * only for a terminal block that has one in the catalog (switching it off is always fine).
  */
 function assertStripFits(
   component: Component,
@@ -195,6 +199,7 @@ function assertStripFits(
     color?: string | null;
     groupLabel?: string | null;
     bridgedLevels?: number[];
+    endPlate?: boolean;
   },
 ) {
   if (strip.count !== undefined && strip.count !== 1 && !isStrip(component)) {
@@ -210,6 +215,14 @@ function assertStripFits(
   const levels = terminalLevels(component);
   if (strip.bridgedLevels?.some((l) => l > levels)) {
     throw new HttpError(400, `This terminal has ${levels} level${levels === 1 ? "" : "s"}`);
+  }
+  if (strip.endPlate === true) {
+    if (component.kind !== "TERMINAL_BLOCK") {
+      throw new HttpError(400, "Only terminal blocks have an end plate");
+    }
+    if (!endPlateOf(component)) {
+      throw new HttpError(400, `${component.partNumber} has no end plate in the catalog`);
+    }
   }
 }
 
@@ -256,6 +269,8 @@ async function createIn(tx: Tx, platenId: number, input: CreateFields) {
       color: hasStripOptions(component.kind) ? (input.color ?? DEFAULT_TERMINAL_COLOR) : null,
       groupLabel: input.groupLabel,
       bridgedLevels: input.bridgedLevels,
+      // A new terminal block strip ends with its plate unless told otherwise (owner, 2026-12-16).
+      endPlate: input.endPlate ?? endPlateOf(component) !== null,
       locked: input.locked ?? false,
       zIndex: input.zIndex ?? (top._max.zIndex ?? -1) + 1,
     },

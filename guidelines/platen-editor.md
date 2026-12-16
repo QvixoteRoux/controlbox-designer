@@ -67,17 +67,18 @@ A part on a rail that hangs past the rail's end (after shortening the rail) gets
 
 ## Terminal strips and expandable parts (owner requests 2026-11-17, 2026-11-18)
 
-- A placed TERMINAL_BLOCK or GROUND_TERMINAL is a **strip**: `count` identical terminals side by side along the rail (1–200), one placement. Its length along the rail is count × the catalog width (the pitch, e.g. 5.1 mm for a WDU 2.5). It snaps, butts up against its neighbours, turns with its rail and warns past the rail's end like any rail part. Changing the count keeps the strip's start end where it is.
+- A placed TERMINAL_BLOCK or GROUND_TERMINAL is a **strip**: `count` identical terminals side by side along the rail (1–200), one placement. Its length along the rail is count × the catalog width (the pitch, e.g. 5.1 mm for a WDU 2.5), plus the end plate's thickness when it has one switched on. It snaps, butts up against its neighbours, turns with its rail and warns past the rail's end like any rail part. Changing the count keeps the strip's start end where it is.
 - A part marked **expandable** in the catalog (STANDARD, SAFETY, SAFETY_CONTROLLER, FUSE) is placed the same way: a **row** of `count` identical modules (e.g. I/O expansions), growing to the right (down on a vertical rail), with the same dividers and "N pcs" caption. It has no colour, group label or bridges. `isStrip(part)` decides; the API refuses a count above 1 on anything else.
 - Through-hole parts aren't listed in the part list (`canPlaceOnPlaten()`); they go in cabinet face holes.
 - TERMINAL_BLOCK strips also have:
   - an optional **group label**, drawn outside the strip's top edge (its right edge on a vertical rail)
   - **bridged levels**: levels whose terminals are all joined by a bridge (cross-connector) across the whole strip, drawn as an orange bar at that level. Level 1 is nearest the part's top edge. To bridge only part of a strip, split it into two strips.
   - a **colour**: light grey (default), dark grey, beige, red, green, blue or yellow.
+  - an **end plate** (owner, 2026-12-16): a switch per strip in the properties panel, shown when the catalog terminal has a plate; on for new strips. Drawn as a darker bar across the strip at its side (LEFT = the start: left on a horizontal rail, top on a vertical one), with the dividers, bridges and group label after it. It takes rail length, so snapping, butting and the past-the-rail-end warning count it. Switching it keeps the terminals in place: a LEFT plate moves the strip's start out or back (`withEndPlate()`). A strip whose part loses its plate in the catalog is drawn without one.
 - GROUND_TERMINAL strips: count only. Always drawn half green, half yellow; no label, bridge or colour.
 - A divider line is drawn across the strip between each pair of terminals (contrasting colour, over the bridges) when they're at least 2 px apart on screen, so the terminals can be counted. The caption shows the part number (or tag), a divider, and "N pcs".
 - Terminal numbering: not done; the group label only (owner).
-- **Open (owner, 2026-11-17):** end plates. Usually one per strip/group, vendor-specific (e.g. WAP 2.5-10, 1.5 mm). Not modelled yet. Bridges are drawn but not listed as parts (no BOM yet).
+- Bridges and end plates are drawn but not listed as parts (no BOM yet).
 
 ## Checks (warnings, not blocks)
 

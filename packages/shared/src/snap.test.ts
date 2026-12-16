@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   layoutWarnings,
+  lengthAlongRail,
+  placedEndPlate,
   placementBox,
   positionOnRail,
+  withEndPlate,
   withPatch,
   type PartGeometry,
   type PlacedGeometry,
@@ -202,5 +205,72 @@ describe("terminal strips", () => {
     expect(
       CreatePlacementInput.safeParse({ componentId: 1, x: 0, y: 0, bridgedLevels: [5] }).success,
     ).toBe(false);
+  });
+
+  describe("end plates", () => {
+    /** The same terminal with a 1.5 mm end plate on its right side. */
+    const plated = (side: "LEFT" | "RIGHT"): PartGeometry => ({
+      ...terminal,
+      attributes: { levels: 1, endPlate: { thickness: 15, side, partNumber: "WAP 2.5-10" } },
+    });
+
+    it("adds the plate to the strip's length only when it's switched on", () => {
+      const strip = place(50, plated("RIGHT"), 0, 0, { count: 10 });
+      expect(lengthAlongRail(strip)).toBe(510);
+      expect(lengthAlongRail({ ...strip, endPlate: true })).toBe(525);
+      expect(placementBox({ ...strip, endPlate: true })).toMatchObject({ width: 525, height: 600 });
+      expect(placementBox({ ...strip, endPlate: true, rotation: 90 })).toMatchObject({
+        width: 600,
+        height: 525,
+      });
+    });
+
+    it("ignores the switch when the catalog part has no plate", () => {
+      const strip = place(51, terminal, 0, 0, { count: 10, endPlate: true });
+      expect(lengthAlongRail(strip)).toBe(510);
+      expect(placedEndPlate(strip)).toBeNull();
+    });
+
+    it("butts the next strip against the plate", () => {
+      const first = place(52, plated("RIGHT"), 1000, 1875, {
+        railId: H.id,
+        count: 10,
+        endPlate: true,
+      }); // along 0…525
+      const next = place(53, terminal, 0, 0, { count: 4 });
+      const r = snapMove(next, { x: 1000 + 535 + 102, y: 2175 }, [H, first], options);
+      expect(r).toMatchObject({ x: 1525, y: 1875, railId: H.id });
+    });
+
+    it("counts the plate for the rail-end warning", () => {
+      const strip = place(54, plated("RIGHT"), 1000 + 4840, 1875, { railId: H.id, count: 3 });
+      expect(layoutWarnings([H, strip], options.platen).get(54)?.offRail).toBe(false); // …4993
+      const plated3 = { ...strip, endPlate: true }; // …5008 > 5000
+      expect(layoutWarnings([H, plated3], options.platen).get(54)?.offRail).toBe(true);
+    });
+
+    it("keeps the terminals in place when the plate is switched on or off", () => {
+      const left = place(55, plated("LEFT"), 1000, 1875, { count: 10 });
+      expect(withEndPlate(left, true)).toEqual({ x: 985, y: 1875 });
+      expect(withEndPlate({ ...left, x: 985, endPlate: true }, false)).toEqual({
+        x: 1000,
+        y: 1875,
+      });
+      // On a vertical rail the start is the top.
+      expect(withEndPlate({ ...left, rotation: 90 }, true)).toEqual({ x: 1000, y: 1860 });
+      // A right plate grows from the end: nothing moves. Switching to the state it's in: same.
+      expect(withEndPlate(place(56, plated("RIGHT"), 1000, 1875), true)).toEqual({
+        x: 1000,
+        y: 1875,
+      });
+      expect(withEndPlate({ ...left, endPlate: true }, true)).toEqual({ x: 1000, y: 1875 });
+    });
+
+    it("takes the switch on create and update, and leaves it out by default", () => {
+      expect(CreatePlacementInput.parse({ componentId: 1, x: 0, y: 0 }).endPlate).toBeUndefined();
+      expect(
+        CreatePlacementInput.parse({ componentId: 1, x: 0, y: 0, endPlate: false }).endPlate,
+      ).toBe(false);
+    });
   });
 });

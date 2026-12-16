@@ -112,7 +112,13 @@ describe("createNextRevision", () => {
   it("deep-copies the released revision into rev + 1, with fresh ids and no snapshots", async () => {
     const r1 = await firstRev();
     const c = await addCabinetContent(r1.id);
-    const strip = { count: 8, color: "RED", groupLabel: "X1", bridgedLevels: [1] } as const;
+    const strip = {
+      count: 8,
+      color: "RED",
+      groupLabel: "X1",
+      bridgedLevels: [1],
+      endPlate: true,
+    } as const;
     await db.placement.update({
       where: { id: c.onRail.id },
       data: { ...strip, bridgedLevels: [...strip.bridgedLevels] },

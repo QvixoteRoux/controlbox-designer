@@ -26,6 +26,7 @@ const FIELDS = [
   "color",
   "groupLabel",
   "bridgedLevels",
+  "endPlate",
 ] as const;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -66,6 +67,7 @@ export function changesTo(current: Placement[], target: Placement[]) {
       color: p.color,
       groupLabel: p.groupLabel,
       bridgedLevels: p.bridgedLevels,
+      endPlate: p.endPlate,
       locked: p.locked,
       zIndex: p.zIndex,
     });

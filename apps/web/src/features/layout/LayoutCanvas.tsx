@@ -6,6 +6,7 @@ import {
   hasWarning,
   isProfile,
   isStrip,
+  placedEndPlate,
   terminalLevels,
   placementBox,
   railChain,
@@ -706,9 +707,12 @@ function StripDetails({
   const box = placementBox(p);
   const pitch = p.part.width;
   const across = vertical ? box.width : box.height;
-  const along = vertical ? box.height : box.width;
   const levels = Math.max(terminalLevels(p.part), 1);
   const labelSize = 11 * px;
+  // The end plate (when switched on) closes one end; the terminals fill the rest.
+  const plate = placedEndPlate(p);
+  const start = plate?.side === "LEFT" ? plate.thickness : 0;
+  const terminals = pitch * p.count;
 
   // One line between each pair of terminals, across the strip, in a colour that shows on the
   // strip's housing colour (dark on light grey / beige / yellow / green-yellow, white on dark).
@@ -719,7 +723,7 @@ function StripDetails({
   const dividers = [];
   if (pitch >= 2 * px) {
     for (let i = 1; i < p.count; i++) {
-      const at = i * pitch;
+      const at = start + i * pitch;
       dividers.push(
         <Line
           key={i}
@@ -740,25 +744,41 @@ function StripDetails({
     return (
       <Rect
         key={level}
-        x={vertical ? across - offset - thickness : 0}
-        y={vertical ? 0 : offset}
-        width={vertical ? thickness : along}
-        height={vertical ? along : thickness}
+        x={vertical ? across - offset - thickness : start}
+        y={vertical ? start : offset}
+        width={vertical ? thickness : terminals}
+        height={vertical ? terminals : thickness}
         fill={colors.bridge}
         listening={false}
       />
     );
   });
 
+  const housing = colors.terminal[p.color ?? DEFAULT_TERMINAL_COLOR].fill;
+  const plateAt = plate?.side === "LEFT" ? 0 : terminals;
+  const endPlate = plate && (
+    <Rect
+      x={vertical ? 0 : plateAt}
+      y={vertical ? plateAt : 0}
+      width={vertical ? box.width : plate.thickness}
+      height={vertical ? plate.thickness : box.height}
+      fill={blend("#000000", housing, 0.3)}
+      stroke={lineColor}
+      strokeWidth={px}
+      listening={false}
+    />
+  );
+
   return (
     <>
       {bridges}
       {dividers}
+      {endPlate}
       {p.groupLabel && (
         <Text
-          x={vertical ? box.width + labelSize * 1.4 : 0}
-          y={vertical ? 0 : -labelSize * 1.4}
-          width={along}
+          x={vertical ? box.width + labelSize * 1.4 : start}
+          y={vertical ? start : -labelSize * 1.4}
+          width={terminals}
           rotation={vertical ? 90 : 0}
           align="center"
           text={p.groupLabel}

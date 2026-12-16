@@ -38,6 +38,7 @@ const placement = (id: number, extra: Partial<Placement> = {}): Placement => ({
   color: null,
   groupLabel: null,
   bridgedLevels: [],
+  endPlate: false,
   part: part("STANDARD"),
   ...extra,
 });
@@ -50,6 +51,17 @@ const platen = { width: 10000, height: 8000 };
 describe("changesTo (undo / redo)", () => {
   it("is empty when nothing differs", () => {
     expect(changesTo([rail, onRail], [rail, onRail]).changes).toEqual([]);
+  });
+
+  it("switches a strip's end plate back, with the corner it had", () => {
+    const strip = placement(4, { x: 4000, part: part("TERMINAL_BLOCK"), count: 10 });
+    const plated = { ...strip, x: 3985, endPlate: true };
+    expect(changesTo([plated], [strip]).changes).toEqual([
+      { op: "update", id: 4, patch: { x: 4000, endPlate: false } },
+    ]);
+    expect(changesTo([], [plated]).changes).toEqual([
+      expect.objectContaining({ op: "create", x: 3985, endPlate: true }),
+    ]);
   });
 
   it("moves a rail back and lets it carry its parts, without moving them twice", () => {

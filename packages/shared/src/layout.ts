@@ -1,4 +1,4 @@
-import { stockLength } from "./schemas/component.js";
+import { endPlateOf, stockLength, type EndPlate } from "./schemas/component.js";
 import type { ComponentKind } from "./schemas/enums.js";
 import { isTerminalKind, type Rotation } from "./schemas/placement.js";
 
@@ -29,8 +29,13 @@ export interface PlacedGeometry {
   railId?: number | null;
   /** Terminal strips: terminals side by side along the rail (1 when not given). */
   count?: number;
+  /** Terminal block strips: ends with the part's catalog end plate. */
+  endPlate?: boolean;
   part: PartGeometry;
 }
+
+/** What sets a strip's length besides the part: its count and end plate. */
+export type StripFields = Pick<PlacedGeometry, "count" | "endPlate">;
 
 export interface Box {
   x: number;
@@ -43,14 +48,22 @@ export interface Box {
 export const isProfile = (kind: ComponentKind) => kind === "RAIL" || kind === "GUTTER";
 
 /**
- * Size before rotation. Profiles lie horizontally at 0°: the length runs along x and the
- * profile width along y. A terminal strip is `count` terminals wide. Everything else is its
- * catalog width × height as mounted.
+ * The end plate a placed strip has: switched on and given in the catalog; null otherwise.
+ * LEFT is the strip's start (x at 0°, the top at 90°).
  */
-export function footprint(part: PartGeometry, length: number | null, count = 1) {
-  return isProfile(part.kind)
-    ? { width: length ?? stockLength(part) ?? 0, height: part.width }
-    : { width: part.width * count, height: part.height };
+export function placedEndPlate(p: { part: PartGeometry; endPlate?: boolean }): EndPlate | null {
+  return p.endPlate ? endPlateOf(p.part) : null;
+}
+
+/**
+ * Size before rotation. Profiles lie horizontally at 0°: the length runs along x and the
+ * profile width along y. A terminal strip is `count` terminals wide, plus its end plate.
+ * Everything else is its catalog width × height as mounted.
+ */
+export function footprint(part: PartGeometry, length: number | null, strip: StripFields = {}) {
+  if (isProfile(part.kind)) return { width: length ?? stockLength(part) ?? 0, height: part.width };
+  const plate = placedEndPlate({ part, endPlate: strip.endPlate })?.thickness ?? 0;
+  return { width: part.width * (strip.count ?? 1) + plate, height: part.height };
 }
 
 /** Width × height after rotation: 90° swaps them. */
@@ -58,19 +71,33 @@ export function rotatedSize(
   part: PartGeometry,
   length: number | null,
   rotation: Rotation,
-  count = 1,
+  strip: StripFields = {},
 ) {
-  const f = footprint(part, length, count);
+  const f = footprint(part, length, strip);
   return rotation === 90 ? { width: f.height, height: f.width } : f;
 }
 
 export function placementBox(p: Omit<PlacedGeometry, "id">): Box {
-  return { x: p.x, y: p.y, ...rotatedSize(p.part, p.length, p.rotation, p.count) };
+  return { x: p.x, y: p.y, ...rotatedSize(p.part, p.length, p.rotation, p) };
 }
 
-/** How much rail a part takes: its width, times the count for a terminal strip. */
-export const lengthAlongRail = (p: Pick<PlacedGeometry, "part" | "count">) =>
-  p.part.width * (p.count ?? 1);
+/** How much rail a part takes: its width, times the count for a strip, plus its end plate. */
+export const lengthAlongRail = (p: Pick<PlacedGeometry, "part" | "count" | "endPlate">) =>
+  p.part.width * (p.count ?? 1) + (placedEndPlate(p)?.thickness ?? 0);
+
+/**
+ * The top-left after switching a strip's end plate on or off, keeping its terminals where they
+ * are: a LEFT plate grows out before the start (left at 0°, up at 90°), a RIGHT one after the end.
+ */
+export function withEndPlate(
+  p: Pick<PlacedGeometry, "x" | "y" | "rotation" | "endPlate" | "part">,
+  on: boolean,
+) {
+  const plate = endPlateOf(p.part);
+  if (!plate || plate.side !== "LEFT" || !!p.endPlate === on) return { x: p.x, y: p.y };
+  const shift = on ? -plate.thickness : plate.thickness;
+  return p.rotation === 90 ? { x: p.x, y: p.y + shift } : { x: p.x + shift, y: p.y };
+}
 
 /** The new top-left after turning to `rotation`, keeping the centre where it was. */
 export function rotateInPlace(p: Omit<PlacedGeometry, "id">, rotation: Rotation) {

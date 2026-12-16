@@ -122,6 +122,7 @@ export function pasteChanges(
       color: p.color,
       groupLabel: p.groupLabel,
       bridgedLevels: p.bridgedLevels,
+      endPlate: p.endPlate,
     };
   });
 }

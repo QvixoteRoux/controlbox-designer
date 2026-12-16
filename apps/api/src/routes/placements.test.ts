@@ -348,6 +348,85 @@ describe("terminal strips", () => {
   });
 });
 
+describe("terminal end plates", () => {
+  /** WDU 2.5 with a 1.5 mm WAP end plate on its right side, or with none. */
+  const terminal = (endPlate: object | null) =>
+    db.component.create({
+      data: {
+        kind: "TERMINAL_BLOCK",
+        manufacturer: "Weidmüller",
+        partNumber: endPlate ? "WDU 2.5" : "WDU 4",
+        height: 600,
+        width: 51,
+        depth: 465,
+        railMount: true,
+        railEdgeOffset: 125,
+        snappable: true,
+        attributes: { levels: 1, endPlate },
+      },
+    });
+  const plate = { thickness: 15, side: "RIGHT", partNumber: "WAP 2.5-10" };
+
+  it("starts a new strip with its plate when the terminal has one, and switches it", async () => {
+    const t = await terminal(plate);
+    const strip = await place({ componentId: t.id, x: 0, y: 0, count: 10 });
+    expect(strip.endPlate).toBe(true);
+
+    const res = await call(designer, "PATCH", `${cab}/placements/${strip.id}`, { endPlate: false });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(Placement.parse(res.json()).endPlate).toBe(false);
+
+    const without = await place({ componentId: t.id, x: 0, y: 1000, endPlate: false });
+    expect(without.endPlate).toBe(false);
+  });
+
+  it("starts without one when the terminal has none, and can't switch one on", async () => {
+    const t = await terminal(null);
+    const strip = await place({ componentId: t.id, x: 0, y: 0, count: 4 });
+    expect(strip.endPlate).toBe(false);
+    const res = await call(designer, "PATCH", `${cab}/placements/${strip.id}`, { endPlate: true });
+    expect(res.statusCode).toBe(400);
+    expect(ApiErrorBody.parse(res.json()).message).toMatch(/WDU 4 has no end plate/);
+  });
+
+  it("is only for terminal blocks", async () => {
+    const pe = await db.component.create({
+      data: {
+        kind: "GROUND_TERMINAL",
+        manufacturer: "Weidmüller",
+        partNumber: "WPE 2.5",
+        height: 600,
+        width: 51,
+        depth: 465,
+        railMount: true,
+        railEdgeOffset: 125,
+      },
+    });
+    for (const componentId of [pe.id, contactor.id]) {
+      const res = await call(designer, "POST", `${cab}/placements`, {
+        componentId,
+        x: 0,
+        y: 0,
+        endPlate: true,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(ApiErrorBody.parse(res.json()).message).toMatch(/Only terminal blocks/);
+      expect((await place({ componentId, x: 0, y: 0 })).endPlate).toBe(false);
+    }
+  });
+
+  it("goes through a batch, as undo sends it", async () => {
+    const t = await terminal(plate);
+    const res = await call(designer, "POST", `${cab}/layout/changes`, {
+      changes: [
+        { op: "create", tempId: -1, componentId: t.id, x: 0, y: 0, count: 3, endPlate: false },
+      ],
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(LayoutChangesResult.parse(res.json()).placements[0]?.endPlate).toBe(false);
+  });
+});
+
 describe("expandable parts", () => {
   const ioInput = (expandable: boolean) => ({
     kind: "SAFETY" as const,

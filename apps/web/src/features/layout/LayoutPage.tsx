@@ -2,6 +2,7 @@ import {
   can,
   CabinetParams,
   centreOf,
+  endPlateOf,
   formatRev,
   hasWarning,
   layoutWarnings,
@@ -110,7 +111,18 @@ function LayoutEditor({
   /** Adds a part centred on a point of the platen: onto a rail there, else on the grid. */
   const addAt = (component: ComponentListItem, at: { x: number; y: number }) => {
     if (!platen) return;
-    const probe = { id: 0, x: 0, y: 0, rotation: 0 as const, length: null, part: component };
+    // A terminal block strip starts with its end plate when the part has one (the API agrees);
+    // snapping already counts it.
+    const endPlate = endPlateOf(component) !== null;
+    const probe = {
+      id: 0,
+      x: 0,
+      y: 0,
+      rotation: 0 as const,
+      length: null,
+      endPlate,
+      part: component,
+    };
     const r = snapMove({ ...probe, railId: null }, at, placements, {
       tolerance: 0,
       grid: gridSnap ? GRID : null,
@@ -126,6 +138,7 @@ function LayoutEditor({
           y: r.y,
           rotation: r.rotation,
           railId: r.railId,
+          endPlate,
         },
       ],
       { onDone: (result) => setSelection(result.created.map((c) => c.id)) },

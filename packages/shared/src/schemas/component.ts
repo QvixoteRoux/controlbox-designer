@@ -45,8 +45,22 @@ export const FuseAttributes = z.strictObject({
   amperage: z.number().positive(),
   poles: z.number().int().positive(),
 });
+/** The side of a strip its end plate closes: LEFT = the strip's start (the top on a vertical rail). */
+export const EndPlateSide = z.enum(["LEFT", "RIGHT"]);
+export type EndPlateSide = z.infer<typeof EndPlateSide>;
+/**
+ * The end plate a terminal block takes (owner, 2026-12-16): one per strip, on one side, switched
+ * on or off per placed strip (`placement.endPlate`). The part number is for the bill of materials.
+ */
+export const EndPlate = z.strictObject({
+  thickness: PositiveUnits,
+  side: EndPlateSide,
+  partNumber: z.string().trim().min(1).max(100).nullable().default(null),
+});
+export type EndPlate = z.infer<typeof EndPlate>;
 export const TerminalBlockAttributes = z.strictObject({
   levels: z.number().int().min(1).max(MAX_TERMINAL_LEVELS),
+  endPlate: EndPlate.nullable().default(null),
 });
 /** Ground (PE) terminals: always 1 level, drawn green/yellow. */
 export const GroundTerminalAttributes = z.strictObject({});
@@ -714,6 +728,13 @@ export function terminalLevels(c: { kind: ComponentKind; attributes: unknown }):
   if (c.kind !== "TERMINAL_BLOCK") return 0;
   const parsed = TerminalBlockAttributes.safeParse(c.attributes);
   return parsed.success ? parsed.data.levels : 1;
+}
+
+/** The end plate a terminal block takes, or null (other kinds, or none in the catalog). */
+export function endPlateOf(c: { kind: ComponentKind; attributes: unknown }): EndPlate | null {
+  if (c.kind !== "TERMINAL_BLOCK") return null;
+  const parsed = TerminalBlockAttributes.safeParse(c.attributes);
+  return parsed.success ? parsed.data.endPlate : null;
 }
 
 /** Stock length of a rail or gutter (null for other kinds). */

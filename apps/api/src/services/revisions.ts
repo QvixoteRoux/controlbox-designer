@@ -229,6 +229,7 @@ async function copyRevisionContent(tx: Prisma.TransactionClient, fromId: number,
           color: p.color,
           groupLabel: p.groupLabel,
           bridgedLevels: p.bridgedLevels,
+          endPlate: p.endPlate,
         },
       });
       newIdOf.set(p.id, created.id);
