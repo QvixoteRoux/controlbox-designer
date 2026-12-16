@@ -26,7 +26,7 @@ import Konva from "konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { useRef, useState, type DragEvent } from "react";
 import { Group, Layer, Line, Rect, Stage, Text } from "react-konva";
-import { kindColors, textOn } from "./colors";
+import { blend, kindColors, stripeTile, textOn } from "./colors";
 import { Dimensions } from "./Dimensions";
 import { PLATEN_SIDES, SIDE_FONT, dimensionValues, sideLabelGaps } from "./drawing";
 import { SideLabels } from "../../components/SideLabels";
@@ -474,8 +474,16 @@ export function PlacedShape({
     : { y: 0, height: across };
   const showText = fontSize >= 6 * px;
   // Fill: the type's colour when it has one (the kind keeps the outline), else a tint of the kind.
-  const typeFill = warn ? null : p.part.fillColor;
+  const typeFill = p.part.fillColor;
   const textFill = terminal?.text ?? (typeFill ? textOn(typeFill) : colors.text);
+  // A warning keeps the fill and stripes it at 45° with black or white, whichever contrasts
+  // more (softened, so the caption still reads), under the red outline. Ground terminals keep
+  // their green / yellow halves.
+  const ownFill =
+    terminal?.fill ??
+    (typeFill ? blend(typeFill, colors.platen, 0.8) : blend(base, colors.platen, 0.2));
+  const stripes = warn ? stripeTile(ownFill, blend(textOn(ownFill), ownFill, 0.55)) : null;
+  const stripeScale = { x: px / 2, y: px / 2 };
   // The far end of a rail or gutter: drag it to cut the length.
   const lengthHandle = showLengthHandle && draggable && isProfile(p.part.kind) && p.length !== null;
   const handle = 10 * px;
@@ -530,12 +538,20 @@ export function PlacedShape({
             />
           </>
         ) : terminal ? (
-          <Rect width={box.width} height={box.height} fill={terminal.fill} />
+          <Rect
+            width={box.width}
+            height={box.height}
+            fill={stripes ? undefined : terminal.fill}
+            fillPatternImage={stripes ?? undefined}
+            fillPatternScale={stripeScale}
+          />
         ) : (
           <Rect
             width={box.width}
             height={box.height}
-            fill={typeFill ? `${typeFill}cc` : `${warn ? colors.warn : base}33`}
+            fill={stripes ? undefined : typeFill ? `${typeFill}cc` : `${base}33`}
+            fillPatternImage={stripes ?? undefined}
+            fillPatternScale={stripeScale}
           />
         )}
         {isStrip(p.part) && (

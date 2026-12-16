@@ -2,6 +2,15 @@
 
 What changed, newest first. The rules behind each change are in [guidelines/](guidelines/README.md); the commit hashes point to the full change.
 
+## 2026-12-16
+
+No migration.
+
+### Platen editor
+
+- **Warnings keep the part's colour:** a part with a warning is filled with diagonal stripes of its own colour and black or white, whichever contrasts more, under the red outline. Before, the red tint hid the type's fill colour.
+- **Length handle:** dragging a rail's or gutter's length handle with the middle mouse button no longer changes its length.
+
 ## 2026-12-14
 
 ### Upgrading

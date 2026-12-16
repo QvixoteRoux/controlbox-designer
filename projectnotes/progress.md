@@ -59,3 +59,4 @@ What was built or changed, oldest first, with the commit. Details of each rule l
 - Through-hole kind, step 4 (2026-12-15): guidelines (`data-model.md` openings, hole rule, kind rows for SAFETY_CONTROLLER and THROUGH_HOLE, import refusals; `platen-editor.md` expandable kinds and part list; `units-and-coordinates.md` rect hole with a part), CHANGELOG, README, decisions. Both plans done. Checks: 176 shared, 39 web, 206 API tests.
 - API test time limit raised to 20 s (2026-12-15): fixes the timeouts seen in full runs with the dev servers up; 206 API tests passed in 3 runs.
 - Rail / gutter length handle ignores the middle mouse button (2026-12-15).
+- Platen warning fill (2026-12-16): parts with a warning keep their fill, striped with black or white (`stripeTile()`, `blend()` in `apps/web/src/features/layout/colors.ts`), red outline; guidelines updated. 41 web tests.

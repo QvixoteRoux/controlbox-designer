@@ -57,3 +57,52 @@ export function textOn(fill: string) {
   const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
   return luminance > 0.18 ? "#222" : "#fff"; // the WCAG contrast crossover
 }
+
+/** "#rgb" or "#rrggbb" → [r, g, b] (0–255). */
+function toRgb(hex: string) {
+  const full = hex.length === 4 ? `#${[...hex.slice(1)].map((d) => d + d).join("")}` : hex;
+  return [1, 3, 5].map((i) => parseInt(full.slice(i, i + 2), 16));
+}
+const toHex = (rgb: number[]) =>
+  `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/** `top` laid over `under` at `alpha` (0–1), as one solid "#rrggbb". */
+export function blend(top: string, under: string, alpha: number) {
+  const a = toRgb(top);
+  const b = toRgb(under);
+  return toHex(a.map((v, i) => v * alpha + b[i]! * (1 - alpha)));
+}
+
+/** One stripe pair of the warning fill, in screen pixels (drawn at 2× for sharp edges). */
+export const STRIPE_TILE = 12;
+const stripeTiles = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A tile of 45° stripes, `a` and `b` alternating at equal widths, that repeats without seams:
+ * the warning fill of a platen part (guidelines/data-model.md). Cached per colour pair.
+ */
+export function stripeTile(a: string, b: string) {
+  const key = `${a}|${b}`;
+  let tile = stripeTiles.get(key);
+  if (!tile) {
+    const size = STRIPE_TILE * 2;
+    tile = document.createElement("canvas");
+    tile.width = size;
+    tile.height = size;
+    const ctx = tile.getContext("2d")!;
+    ctx.fillStyle = a;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = b;
+    ctx.lineWidth = size / (2 * Math.SQRT2);
+    for (const offset of [-size, 0, size]) {
+      ctx.beginPath();
+      ctx.moveTo(offset - size, 2 * size);
+      ctx.lineTo(offset + 2 * size, -size);
+      ctx.stroke();
+    }
+    stripeTiles.set(key, tile);
+  }
+  // Konva's types say image, but it hands the pattern to the canvas `createPattern()`, which
+  // takes a canvas just as well.
+  return tile as unknown as HTMLImageElement;
+}
